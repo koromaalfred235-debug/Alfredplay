@@ -1,0 +1,18 @@
+{
+  "series": [
+    {
+      "id": "waterloo-stories",
+      "title": "Waterloo Stories",
+      "category": "Drama",
+      "description": "A gripping story from Waterloo.",
+      "poster": "https://placehold.co/600x900/141418/d4af37?text=Waterloo+Stories",
+      "priceNle": 20,
+      "accessDays": 30,
+      "episodes": [
+        { "ep": 1, "title": "Episode 1", "free": true, "videoUrl": "https://your-host.com/ep1.mp4" },
+        { "ep": 2, "title": "Episode 2", "free": true, "videoUrl": "https://your-host.com/ep2.mp4" },
+        { "ep": 3, "title": "Episode 3", "free": false }
+      ]
+    }
+  ]
+}
