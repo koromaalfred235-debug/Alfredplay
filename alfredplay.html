@@ -95,6 +95,20 @@
 
   <!-- ===================== TOP HEADER ===================== -->
   <header class="sticky top-0 z-40 glass-dark border-b border-white/10">
+    <!-- Dedicated top-right Netlify badge strip (never blocks Admin or Login) -->
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 pt-1.5 flex justify-end">
+      <a
+        href="https://app.netlify.com"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-400/40 text-teal-300 text-[10px] font-bold tracking-wide hover:border-teal-300 transition"
+        title="Hosted on Netlify"
+      >
+        <span class="w-1.5 h-1.5 rounded-full bg-teal-400"></span>
+        Netlify
+      </a>
+    </div>
+
     <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
       <button onclick="switchView('home')" class="flex items-center gap-2 shrink-0 group text-left">
         <div class="w-9 h-9 rounded-xl red-gradient flex items-center justify-center shadow-lg shadow-red-600/30 border border-amber-400/50">
@@ -168,7 +182,7 @@
             <span class="w-1.5 h-5 rounded-full gold-gradient inline-block"></span>
             Categories
           </h2>
-          <span class="text-xs text-apGold font-medium">Fixed price: NLe 10 / 30 days</span>
+          <span class="text-xs text-apGold font-medium">Fixed price: NLe 20 / 30 days</span>
         </div>
         <div id="categoryChips" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
       </div>
@@ -215,9 +229,9 @@
           <div class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-apGold">
             <i data-lucide="lock" class="w-3.5 h-3.5"></i> Simple Mobile Money Access
           </div>
-          <h3 class="text-xl sm:text-2xl font-black">Watch Ep 1 &amp; 2 Free. Unlock Any Full Series for <span class="text-apGold">NLe 10</span>.</h3>
+          <h3 class="text-xl sm:text-2xl font-black">Watch Ep 1 &amp; 2 Free. Unlock ALL Episodes of Any Series for <span class="text-apGold">NLe 20</span>.</h3>
           <p class="text-xs sm:text-sm text-zinc-400">
-            Pay with <strong>Orange Money (+23276655025)</strong> or <strong>Afrimoney (+23290655025)</strong> for 30 days of protected streaming.
+            Pay once with <strong>Orange Money (+23276655025)</strong> or <strong>Afrimoney (+23290655025)</strong> to unlock every episode of that drama or story for 30 days.
           </p>
         </div>
         <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
@@ -290,7 +304,7 @@
           <svg class="w-5 h-5 text-white translate-x-[1px]" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
         </div>
         <h3 id="authModalTitle" class="text-xl font-black">Welcome to AlfredPlay</h3>
-        <p class="text-xs text-zinc-400">Sign in to unlock series for NLe 10 &amp; track your 30-day access.</p>
+        <p class="text-xs text-zinc-400">Sign in to unlock full series for NLe 20 &amp; track your 30-day access.</p>
       </div>
 
       <div class="grid grid-cols-2 p-1 rounded-xl bg-zinc-900 border border-white/10">
@@ -328,7 +342,7 @@
     </div>
   </div>
 
-  <!-- ===================== MODAL: PAYMENT (WITH TX ID VERIFICATION) ===================== -->
+  <!-- ===================== MODAL: PAYMENT (PHONE + TX ID, NLE 20) ===================== -->
   <div id="paymentModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-md rounded-3xl bg-zinc-950 border border-apGold/40 p-6 shadow-2xl space-y-5 relative">
       <button onclick="closeModal('paymentModal')" class="absolute top-4 right-4 text-zinc-400 hover:text-white">
@@ -341,24 +355,24 @@
             <i data-lucide="unlock" class="w-6 h-6"></i>
           </div>
           <div>
-            <div class="text-xs uppercase tracking-wider text-apGold font-bold">Unlock Full Series</div>
+            <div class="text-xs uppercase tracking-wider text-apGold font-bold">Unlock All Episodes</div>
             <h3 id="paySeriesTitle" class="text-lg font-black leading-tight">Series Name</h3>
           </div>
         </div>
 
         <div class="rounded-2xl bg-zinc-900 border border-white/10 p-4 flex items-center justify-between">
           <div>
-            <div class="text-xs text-zinc-400">Fixed Series Price</div>
-            <div class="text-2xl font-black text-apGold">NLe 10</div>
+            <div class="text-xs text-zinc-400">One-Time Series Price</div>
+            <div class="text-2xl font-black text-apGold">NLe 20</div>
           </div>
           <div class="text-right">
             <div class="text-xs font-bold text-emerald-400">30 Days Access</div>
-            <div class="text-[11px] text-zinc-400">All Ep 3+ unlocked</div>
+            <div class="text-[11px] text-zinc-400">Unlocks ALL episodes</div>
           </div>
         </div>
 
         <div class="rounded-2xl bg-zinc-900/90 border border-apGold/25 p-3.5 text-xs space-y-1">
-          <div class="font-bold text-apGold">Send NLe 10 to:</div>
+          <div class="font-bold text-apGold">Send NLe 20 to:</div>
           <div><strong>Orange Money:</strong> <span class="font-mono text-orange-400">+23276655025</span></div>
           <div><strong>Afrimoney:</strong> <span class="font-mono text-sky-300">+23290655025</span></div>
         </div>
@@ -380,8 +394,8 @@
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-zinc-300 mb-1">Your Email (for 30-day access)</label>
-          <input id="payEmailInput" type="email" placeholder="you@example.com" class="w-full rounded-xl bg-zinc-900 border border-white/15 px-3.5 py-2.5 text-sm outline-none focus:border-apGold" />
+          <label class="block text-xs font-semibold text-zinc-300 mb-1">Your Phone Number (for 30-day access)</label>
+          <input id="payPhoneInput" type="tel" placeholder="e.g. +23276123456" autocomplete="tel" class="w-full rounded-xl bg-zinc-900 border border-white/15 px-3.5 py-2.5 text-sm outline-none focus:border-apGold" />
         </div>
 
         <div>
@@ -390,7 +404,7 @@
         </div>
 
         <button onclick="processSeriesPayment()" class="w-full py-3.5 rounded-xl gold-gradient text-black text-sm font-black shadow-lg shadow-amber-500/20 hover:opacity-95 transition">
-          Verify &amp; Unlock Series (NLe 10)
+          Verify &amp; Unlock Full Series (NLe 20)
         </button>
         <p id="payErrorMsg" class="text-[11px] text-center text-red-400 hidden"></p>
       </div>
@@ -398,15 +412,15 @@
       <div id="paymentStepLoading" class="hidden py-10 text-center space-y-4">
         <div class="w-14 h-14 mx-auto rounded-full border-4 border-apGold/25 border-t-apGold animate-spin"></div>
         <div class="text-lg font-bold">Verifying Transaction...</div>
-        <p id="payLoadingDesc" class="text-xs text-zinc-400">Checking NLe 10 receipt with server.</p>
+        <p id="payLoadingDesc" class="text-xs text-zinc-400">Checking NLe 20 receipt with server.</p>
       </div>
 
       <div id="paymentStepSuccess" class="hidden py-6 text-center space-y-4">
         <div id="payStatusIcon" class="w-16 h-16 mx-auto rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-400">
           <i data-lucide="check" class="w-8 h-8"></i>
         </div>
-        <h4 id="paySuccessTitle" class="text-xl font-black text-white">Series Unlocked!</h4>
-        <p id="paySuccessDesc" class="text-xs text-zinc-300">All premium episodes are now available for 30 days.</p>
+        <h4 id="paySuccessTitle" class="text-xl font-black text-white">Full Series Unlocked!</h4>
+        <p id="paySuccessDesc" class="text-xs text-zinc-300">All episodes are now available for 30 days.</p>
         <button onclick="finishPaymentSuccess()" class="w-full py-3 rounded-xl red-gradient text-white text-sm font-bold">
           Continue
         </button>
@@ -434,7 +448,7 @@
     </div>
   </div>
 
-  <!-- ===================== MODAL: ADMIN PIN GATE ===================== -->
+  <!-- ===================== MODAL: PRIVATE ADMIN PIN GATE ===================== -->
   <div id="adminGateModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-sm rounded-3xl bg-zinc-950 border border-apGold/40 p-6 space-y-4 relative">
       <button onclick="closeModal('adminGateModal')" class="absolute top-4 right-4 text-zinc-400 hover:text-white">
@@ -447,11 +461,14 @@
         <h3 class="text-lg font-black">Administrator Access</h3>
         <p class="text-xs text-zinc-400">Private dashboard for uploads, payments &amp; revenue.</p>
       </div>
-      <input id="adminPinInput" type="password" placeholder="Enter PIN (Demo: 1234)" class="w-full text-center tracking-widest rounded-xl bg-zinc-900 border border-white/15 px-4 py-2.5 text-sm outline-none focus:border-apGold" />
-      <div class="flex flex-col gap-2">
-        <button onclick="verifyAdminPin()" class="w-full py-2.5 rounded-xl gold-gradient text-black text-sm font-black">Enter Admin Dashboard</button>
-        <button onclick="enterAdminDemo()" class="w-full py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-semibold text-zinc-300">One-Click Demo Access</button>
-      </div>
+      <input
+        id="adminPinInput"
+        type="password"
+        autocomplete="off"
+        placeholder="Enter Admin PIN"
+        class="w-full text-center tracking-widest rounded-xl bg-zinc-900 border border-white/15 px-4 py-2.5 text-sm outline-none focus:border-apGold"
+      />
+      <button onclick="verifyAdminPin()" class="w-full py-2.5 rounded-xl gold-gradient text-black text-sm font-black">Enter Admin Dashboard</button>
     </div>
   </div>
 
@@ -463,6 +480,7 @@
 
   <!-- ===================== APPLICATION JAVASCRIPT ===================== -->
   <script>
+    const ADMIN_PIN_STORAGE_KEY = 'alfredplay_admin_pin';
     const PAYMENT_NUMBERS = {
       orange: '+23276655025',
       afrimoney: '+23290655025',
@@ -470,12 +488,12 @@
     const CATEGORIES = ['All', 'Drama', 'Comedy', 'Action', 'Romance', 'Faith', 'Lifestyle'];
 
     const DEFAULT_STATE = {
-      settings: { platformName: 'AlfredPlay', priceNLe: 10, accessDays: 30, downloadRestriction: true },
+      settings: { platformName: 'AlfredPlay', priceNLe: 20, accessDays: 30, downloadRestriction: true },
       followingOfficial: false,
       currentUser: null,
       customers: [
-        { id: 'c1', name: 'Mariama Kamara', phone: '+232 76 555019', email: 'mariama@alfredplay.sl', joined: '2026-12-01', password: 'demo' },
-        { id: 'c2', name: 'Mohamed Sesay', phone: '+232 78 441209', email: 'mohamed@alfredplay.sl', joined: '2026-12-04', password: 'demo' },
+        { id: 'c1', name: 'Mariama Kamara', phone: '+23276555019', email: 'mariama@alfredplay.sl', joined: '2026-12-01', password: 'demo' },
+        { id: 'c2', name: 'Mohamed Sesay', phone: '+23278441209', email: 'mohamed@alfredplay.sl', joined: '2026-12-04', password: 'demo' },
       ],
       series: [
         {
@@ -522,13 +540,35 @@
     function loadState() {
       try {
         const saved = localStorage.getItem('alfredplay_state_v1');
-        if (saved) return JSON.parse(saved);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          parsed.settings = parsed.settings || {};
+          parsed.settings.priceNLe = 20;
+          return parsed;
+        }
       } catch (e) {}
       return JSON.parse(JSON.stringify(DEFAULT_STATE));
     }
 
     function saveState() {
       try { localStorage.setItem('alfredplay_state_v1', JSON.stringify(state)); } catch (e) {}
+    }
+
+    function getAdminPin() {
+      const inputVal = document.getElementById('adminPinInput')?.value?.trim();
+      if (inputVal) {
+        sessionStorage.setItem(ADMIN_PIN_STORAGE_KEY, inputVal);
+        return inputVal;
+      }
+      return (sessionStorage.getItem(ADMIN_PIN_STORAGE_KEY) || '').trim();
+    }
+
+    function getCustomerPhoneKey() {
+      return (
+        state.currentUser?.phone ||
+        localStorage.getItem('alfredplay_last_phone') ||
+        ''
+      ).replace(/\s+/g, '');
     }
 
     function slugifySeriesId(title) {
@@ -665,7 +705,7 @@
               <i data-lucide="play" class="w-4 h-4 fill-white"></i> Watch Free Ep 1
             </button>
             <button onclick="openPaymentModal('${featured.id}')" class="px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/15 border border-apGold/50 text-apGold text-sm font-bold flex items-center gap-2">
-              <i data-lucide="unlock" class="w-4 h-4"></i> Unlock • NLe ${state.settings.priceNLe}
+              <i data-lucide="unlock" class="w-4 h-4"></i> Unlock All • NLe ${state.settings.priceNLe}
             </button>
           </div>
         </div>
@@ -750,13 +790,13 @@
     async function resolveProtectedVideo(ep) {
       if (ep.videoUrl) return ep.videoUrl;
       if (protectedVideoUrls[ep.id]) return protectedVideoUrls[ep.id];
-      const email = state.currentUser?.email || localStorage.getItem('alfredplay_last_email') || '';
-      if (!email) return '';
+      const phoneKey = getCustomerPhoneKey();
+      if (!phoneKey) return '';
       try {
         const res = await fetch('/.netlify/functions/get-episode', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userEmail: email, seriesId: ep.series.id, epNumber: ep.num }),
+          body: JSON.stringify({ userEmail: phoneKey, seriesId: ep.series.id, epNumber: ep.num }),
         });
         if (!res.ok) return '';
         const data = await res.json();
@@ -783,32 +823,35 @@
             <div class="absolute inset-0 overflow-hidden flex items-center justify-center bg-black">
               ${ep.videoUrl ? `
                 <video
-                  src="${ep.videoUrl}"
+                  src="${ep.videoUrl}#t=0.5"
                   poster="${ep.series.poster}"
+                  preload="metadata"
                   playsinline
                   loop
                   ${isMuted ? 'muted' : ''}
                   controlsList="nodownload"
-                  class="w-full h-full object-cover"
+                  class="w-full h-full object-cover ${locked ? 'opacity-90' : ''}"
                 ></video>
               ` : `
-                <img src="${ep.series.poster}" onerror="this.style.display='none'" alt="${ep.title}" class="w-full h-full object-cover opacity-55 playing-motion ${pausedMap[ep.id] ? 'progress-paused' : ''}" draggable="false" />
+                <img src="${ep.series.poster}" onerror="this.style.display='none'" alt="${ep.title}" class="w-full h-full object-cover ${locked ? 'opacity-90' : 'opacity-55 playing-motion'} ${pausedMap[ep.id] ? 'progress-paused' : ''}" draggable="false" />
               `}
-              <div class="absolute inset-0 bg-gradient-to-t from-black via-black/25 to-black/40 pointer-events-none"></div>
+              <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 pointer-events-none"></div>
             </div>
 
             ${locked ? `
-              <div class="absolute inset-0 z-20 bg-black/80 backdrop-blur-md flex flex-col items-center justify-center text-center p-6 space-y-4">
-                <div class="w-16 h-16 rounded-3xl gold-gradient flex items-center justify-center text-black shadow-xl">
-                  <i data-lucide="lock" class="w-8 h-8"></i>
+              <div class="absolute inset-0 z-20 bg-gradient-to-t from-black/90 via-black/45 to-black/25 backdrop-blur-[2px] flex flex-col items-center justify-center text-center p-6 space-y-4">
+                <div class="w-14 h-14 rounded-2xl gold-gradient flex items-center justify-center text-black shadow-xl">
+                  <i data-lucide="lock" class="w-7 h-7"></i>
                 </div>
                 <div class="space-y-1">
-                  <div class="text-xs uppercase tracking-widest text-apGold font-extrabold">${ep.series.title}</div>
-                  <h3 class="text-xl font-black">Episode ${ep.num} is Locked</h3>
-                  <p class="text-xs text-zinc-300 max-w-xs">Unlock Full Series for <strong class="text-apGold">NLe ${state.settings.priceNLe}</strong> (30 Days) via Orange Money or Afrimoney.</p>
+                  <div class="text-xs uppercase tracking-widest text-apGold font-extrabold drop-shadow">${ep.series.title}</div>
+                  <h3 class="text-xl font-black drop-shadow">Episode ${ep.num} Preview</h3>
+                  <p class="text-xs text-zinc-100 max-w-xs drop-shadow">
+                    Pay once (<strong class="text-apGold">NLe ${state.settings.priceNLe}</strong>) to unlock ALL episodes of ${ep.series.title} for 30 days.
+                  </p>
                 </div>
-                <button onclick="openPaymentModal('${ep.series.id}')" class="px-7 py-3 rounded-full gold-gradient text-black text-sm font-black">
-                  Unlock Series • NLe ${state.settings.priceNLe}
+                <button onclick="openPaymentModal('${ep.series.id}')" class="px-7 py-3 rounded-full gold-gradient text-black text-sm font-black shadow-lg">
+                  Unlock Full Series • NLe ${state.settings.priceNLe}
                 </button>
               </div>
             ` : ''}
@@ -955,7 +998,7 @@
       pendingPaymentSeriesId = seriesId;
       const s = state.series.find(x => x.id === seriesId);
       document.getElementById('paySeriesTitle').textContent = s.title;
-      document.getElementById('payEmailInput').value = state.currentUser?.email || localStorage.getItem('alfredplay_last_email') || '';
+      document.getElementById('payPhoneInput').value = getCustomerPhoneKey();
       document.getElementById('payTxIdInput').value = '';
       document.getElementById('payErrorMsg').classList.add('hidden');
       document.getElementById('paymentStepForm').classList.remove('hidden');
@@ -975,17 +1018,18 @@
     }
 
     async function processSeriesPayment() {
-      const email = document.getElementById('payEmailInput').value.trim().toLowerCase();
+      const rawPhone = document.getElementById('payPhoneInput').value.trim();
+      const phoneKey = rawPhone.replace(/\s+/g, '');
       const txId = document.getElementById('payTxIdInput').value.trim().toUpperCase();
       const errEl = document.getElementById('payErrorMsg');
 
-      if (!email || !/^[A-Z0-9._-]{6,40}$/.test(txId)) {
-        errEl.textContent = 'Enter a valid email and SMS Transaction ID.';
+      if (!/^\+?[0-9]{7,15}$/.test(phoneKey) || !/^[A-Z0-9._-]{6,40}$/.test(txId)) {
+        errEl.textContent = 'Enter a valid phone number and SMS Transaction ID.';
         errEl.classList.remove('hidden');
         return;
       }
 
-      localStorage.setItem('alfredplay_last_email', email);
+      localStorage.setItem('alfredplay_last_phone', phoneKey);
       errEl.classList.add('hidden');
       document.getElementById('paymentStepForm').classList.add('hidden');
       document.getElementById('paymentStepLoading').classList.remove('hidden');
@@ -996,7 +1040,14 @@
         const res = await fetch('/.netlify/functions/verify-payment', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ method: selectedPayMethod, txId, seriesId: s.id, userEmail: email, amountNle: 10 }),
+          body: JSON.stringify({
+            method: selectedPayMethod,
+            txId,
+            seriesId: s.id,
+            userEmail: phoneKey,
+            phone: phoneKey,
+            amountNle: 20,
+          }),
         });
         const data = await res.json().catch(() => ({}));
 
@@ -1005,17 +1056,17 @@
 
         if (res.ok && data.status === 'unlocked') {
           const exp = data.expiresAt || new Date(Date.now() + 30 * 86400000).toISOString();
-          state.userAccess[s.id] = { purchasedAt: new Date().toISOString(), expiresAt: exp, method: selectedPayMethod, customerEmail: email };
+          state.userAccess[s.id] = { purchasedAt: new Date().toISOString(), expiresAt: exp, method: selectedPayMethod, customerPhone: phoneKey };
           s.purchases += 1;
-          state.transactions.unshift({ id: txId, customer: email, seriesId: s.id, seriesTitle: s.title, method: selectedPayMethod, amount: 10, date: new Date().toISOString().split('T')[0], status: 'Success', type: 'New' });
+          state.transactions.unshift({ id: txId, customer: phoneKey, seriesId: s.id, seriesTitle: s.title, method: selectedPayMethod, amount: 20, date: new Date().toISOString().split('T')[0], status: 'Success', type: 'New' });
           saveState();
-          document.getElementById('paySuccessTitle').textContent = 'Series Unlocked!';
-          document.getElementById('paySuccessDesc').textContent = data.message || `${s.title} is unlocked for 30 days.`;
+          document.getElementById('paySuccessTitle').textContent = 'Full Series Unlocked!';
+          document.getElementById('paySuccessDesc').textContent = data.message || `All episodes of ${s.title} are unlocked for 30 days.`;
         } else if (res.status === 202 || data.status === 'pending_review') {
-          state.transactions.unshift({ id: txId, customer: email, seriesId: s.id, seriesTitle: s.title, method: selectedPayMethod, amount: 10, date: new Date().toISOString().split('T')[0], status: 'Pending', type: 'New' });
+          state.transactions.unshift({ id: txId, customer: phoneKey, seriesId: s.id, seriesTitle: s.title, method: selectedPayMethod, amount: 20, date: new Date().toISOString().split('T')[0], status: 'Pending', type: 'New' });
           saveState();
           document.getElementById('paySuccessTitle').textContent = 'Pending Admin Approval';
-          document.getElementById('paySuccessDesc').textContent = data.message || `Receipt ${txId} submitted for verification.`;
+          document.getElementById('paySuccessDesc').textContent = data.message || `Receipt ${txId} submitted. Once approved, ALL episodes of ${s.title} unlock for 30 days.`;
         } else {
           document.getElementById('paySuccessTitle').textContent = 'Verification Notice';
           document.getElementById('paySuccessDesc').textContent = data.error || 'Could not verify transaction.';
@@ -1050,12 +1101,14 @@
       e.preventDefault();
       const email = document.getElementById('authEmail').value.trim();
       const password = document.getElementById('authPassword').value.trim();
-      state.currentUser = { id: 'c-' + Date.now(), name: document.getElementById('authFullName').value.trim() || email.split('@')[0], phone: document.getElementById('authPhone').value.trim() || '+232 76 000000', email, password, joined: new Date().toISOString().split('T')[0] };
-      localStorage.setItem('alfredplay_last_email', email);
+      const phone = document.getElementById('authPhone').value.trim().replace(/\s+/g, '') || '+23276000000';
+      state.currentUser = { id: 'c-' + Date.now(), name: document.getElementById('authFullName').value.trim() || email.split('@')[0], phone, email, password, joined: new Date().toISOString().split('T')[0] };
+      localStorage.setItem('alfredplay_last_phone', phone);
       saveState(); updateHeaderAuthUI(); closeModal('authModal'); switchView('account');
     }
     function loginDemoCustomer() {
       state.currentUser = state.customers[0];
+      localStorage.setItem('alfredplay_last_phone', state.customers[0].phone);
       saveState(); updateHeaderAuthUI(); closeModal('authModal'); switchView('account');
     }
     function logoutCustomer() { state.currentUser = null; saveState(); updateHeaderAuthUI(); switchView('home'); }
@@ -1070,7 +1123,7 @@
       const tabs = ['profile', 'purchased', 'payments'];
       el.innerHTML = `
         <div class="flex items-center justify-between flex-wrap gap-3">
-          <div><h2 class="text-xl font-black">${state.currentUser.name}</h2><p class="text-xs text-zinc-400">${state.currentUser.email}</p></div>
+          <div><h2 class="text-xl font-black">${state.currentUser.name}</h2><p class="text-xs text-zinc-400">${state.currentUser.phone}</p></div>
           <div class="flex gap-2">
             ${tabs.map(t => `<button onclick="setAccountTab('${t}')" class="px-3.5 py-2 rounded-full text-xs font-bold border ${activeAccountTab === t ? 'gold-gradient text-black border-transparent' : 'bg-zinc-900 text-zinc-300 border-white/10'}">${t}</button>`).join('')}
             <button onclick="logoutCustomer()" class="px-3 py-2 rounded-full text-xs font-bold bg-zinc-900 text-apRed border border-apRed/30">Logout</button>
@@ -1083,14 +1136,32 @@
     }
 
     function openAdminGate() { if (adminAuthenticated) switchView('admin'); else openModal('adminGateModal'); }
-    function verifyAdminPin() {
-      const pin = document.getElementById('adminPinInput').value.trim();
-      if (pin === '1234' || pin.length >= 4) {
-        sessionStorage.setItem('alfredplay_admin_pin', pin);
-        enterAdminDemo();
-      } else showToast('Enter your Admin PIN');
+
+    async function verifyAdminPin() {
+      const pin = (document.getElementById('adminPinInput')?.value || '').trim();
+      if (!pin) { showToast('Enter your Admin PIN'); return; }
+      try {
+        const res = await fetch(`/.netlify/functions/approve-payment?pin=${encodeURIComponent(pin)}`);
+        if (!res.ok) { showToast('Invalid Admin PIN'); return; }
+        sessionStorage.setItem(ADMIN_PIN_STORAGE_KEY, pin);
+        adminAuthenticated = true;
+        closeModal('adminGateModal');
+        switchView('admin');
+        showToast('Admin dashboard unlocked');
+      } catch (e) {
+        showToast('Could not verify PIN right now');
+      }
     }
-    function enterAdminDemo() { adminAuthenticated = true; closeModal('adminGateModal'); switchView('admin'); }
+
+    function lockAdminPanel() {
+      adminAuthenticated = false;
+      sessionStorage.removeItem(ADMIN_PIN_STORAGE_KEY);
+      const input = document.getElementById('adminPinInput');
+      if (input) input.value = '';
+      switchView('home');
+      showToast('Admin panel locked');
+    }
+
     function setAdminTab(tab) {
       activeAdminTab = tab;
       renderAdmin();
@@ -1112,7 +1183,7 @@
       } else if (activeAdminTab === 'upload') {
         content = `
           <form onsubmit="handleAdminUploadSeries(event)" class="max-w-2xl rounded-2xl bg-apCard border border-white/10 p-5 space-y-4">
-            <h3 class="text-base font-black text-apGold">Upload New Series (Ep 1–2 FREE, Ep 3+ LOCKED)</h3>
+            <h3 class="text-base font-black text-apGold">Upload New Series (Published Online for All Visitors)</h3>
             <div class="grid sm:grid-cols-2 gap-3">
               <input id="upTitle" required placeholder="Series Name" class="rounded-xl bg-zinc-900 border border-white/10 px-3 py-2 text-sm outline-none" />
               <select id="upCategory" class="rounded-xl bg-zinc-900 border border-white/10 px-3 py-2 text-sm outline-none">${CATEGORIES.filter(c => c !== 'All').map(c => `<option value="${c}">${c}</option>`).join('')}</select>
@@ -1124,10 +1195,10 @@
               <input id="upEp1Url" placeholder="Ep 1 Direct .mp4 URL" class="rounded-xl bg-zinc-900 border border-emerald-500/30 px-3 py-2 text-sm outline-none" />
               <input id="upEp2" required placeholder="Ep 2 Title (FREE)" class="rounded-xl bg-zinc-900 border border-emerald-500/30 px-3 py-2 text-sm outline-none" />
               <input id="upEp2Url" placeholder="Ep 2 Direct .mp4 URL" class="rounded-xl bg-zinc-900 border border-emerald-500/30 px-3 py-2 text-sm outline-none" />
-              <input id="upEp3" required placeholder="Ep 3 Title (LOCKED)" class="rounded-xl bg-zinc-900 border border-apRed/40 px-3 py-2 text-sm outline-none" />
+              <input id="upEp3" required placeholder="Ep 3 Title (LOCKED • NLe 20)" class="rounded-xl bg-zinc-900 border border-apRed/40 px-3 py-2 text-sm outline-none" />
               <input id="upEp3Url" placeholder="Ep 3 .mp4 URL (server-gated)" class="rounded-xl bg-zinc-900 border border-apRed/40 px-3 py-2 text-sm outline-none" />
             </div>
-            <button type="submit" class="px-6 py-2.5 rounded-xl gold-gradient text-black text-sm font-black">Publish Series</button>
+            <button type="submit" class="px-6 py-2.5 rounded-xl gold-gradient text-black text-sm font-black">Publish Series Online</button>
             <p id="uploadSeriesStatus" class="text-xs text-apGold"></p>
           </form>
         `;
@@ -1138,7 +1209,7 @@
               <h3 class="text-base font-black text-apGold">Pending &amp; Recent Payments</h3>
               <button type="button" id="refreshPaymentsBtn" onclick="loadPendingPayments()" class="px-4 py-2 rounded-xl gold-gradient text-black text-xs font-black">Refresh</button>
             </div>
-            <p id="adminPaymentsStatus" class="text-xs text-zinc-400">Enter your Admin PIN and tap Refresh.</p>
+            <p id="adminPaymentsStatus" class="text-xs text-zinc-400">Tap Refresh to load customer receipts.</p>
             <div id="adminPaymentsList" class="grid gap-3"></div>
           </section>
         `;
@@ -1147,7 +1218,10 @@
       el.innerHTML = `
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div><div class="text-xs font-bold uppercase tracking-wider text-apGold">Private Administrator Panel</div><h2 class="text-2xl font-black">AlfredPlay Dashboard</h2></div>
-          <div class="flex gap-2 overflow-x-auto no-scrollbar">${navTabs.map(t => `<button onclick="setAdminTab('${t.id}')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border ${activeAdminTab === t.id ? 'gold-gradient text-black border-transparent' : 'bg-zinc-900 text-zinc-300 border-white/10'}">${t.label}</button>`).join('')}</div>
+          <div class="flex gap-2 overflow-x-auto no-scrollbar items-center">
+            ${navTabs.map(t => `<button onclick="setAdminTab('${t.id}')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border ${activeAdminTab === t.id ? 'gold-gradient text-black border-transparent' : 'bg-zinc-900 text-zinc-300 border-white/10'}">${t.label}</button>`).join('')}
+            <button type="button" onclick="lockAdminPanel()" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold bg-zinc-900 text-apRed border border-apRed/40">Lock Admin</button>
+          </div>
         </div>
         ${content}
       `;
@@ -1177,21 +1251,28 @@
       });
       saveState();
 
-      const pin = (document.getElementById('adminPinInput')?.value || sessionStorage.getItem('alfredplay_admin_pin') || '').trim();
-      if (pin) {
-        statusEl.textContent = 'Publishing to shared catalog.json...';
-        try {
-          const res = await fetch('/.netlify/functions/publish-series', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ pin, seriesItem: { id: seriesId, title, category, poster, description, priceNle: 10, accessDays: 30, episodes } }),
-          });
-          statusEl.textContent = res.ok ? 'Published to shared catalog!' : 'Saved locally; check Netlify Function env vars.';
-        } catch (err) {
-          statusEl.textContent = 'Saved locally (offline or function unreachable).';
-        }
-      } else {
-        statusEl.textContent = 'Saved locally. Add Admin PIN to publish to all visitors.';
+      const pin = getAdminPin();
+      if (!pin) {
+        statusEl.textContent = 'Enter your Admin PIN to publish online for all visitors.';
+        openModal('adminGateModal');
+        return;
+      }
+
+      statusEl.textContent = 'Publishing online to shared catalog.json...';
+      try {
+        const res = await fetch('/.netlify/functions/publish-series', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pin,
+            seriesItem: { id: seriesId, title, category, poster, description, priceNle: 20, accessDays: 30, episodes },
+          }),
+        });
+        statusEl.textContent = res.ok
+          ? 'Published! Every visitor will see this series once Netlify finishes deploying.'
+          : `Saved locally; publish failed (${res.status}). Check Netlify env vars.`;
+      } catch (err) {
+        statusEl.textContent = 'Saved locally (offline or function unreachable).';
       }
       showToast(`"${title}" saved!`);
     }
@@ -1199,8 +1280,12 @@
     async function loadPendingPayments() {
       const statusEl = document.getElementById('adminPaymentsStatus');
       const listEl = document.getElementById('adminPaymentsList');
-      const pin = (document.getElementById('adminPinInput')?.value || sessionStorage.getItem('alfredplay_admin_pin') || '').trim();
-      if (!pin) { statusEl.textContent = 'Enter your Admin PIN to load payments.'; return; }
+      const pin = getAdminPin();
+      if (!pin) {
+        statusEl.textContent = 'Enter your Admin PIN to load payments.';
+        openModal('adminGateModal');
+        return;
+      }
       statusEl.textContent = 'Loading payment receipts...';
       listEl.innerHTML = '';
       try {
@@ -1214,11 +1299,11 @@
           <div class="rounded-xl bg-zinc-900 border border-white/10 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div class="text-xs">
               <strong class="font-mono text-apGold">${p.txId}</strong> • ${p.seriesId} • NLe ${p.amountNle} (${p.method})<br/>
-              <span class="text-zinc-400">${p.userEmail} — ${p.status}</span>
+              <span class="text-zinc-400">Phone: ${p.userEmail} — ${p.status}</span>
             </div>
             ${p.status === 'pending_review' ? `
               <div class="flex gap-2">
-                <button onclick="reviewPayment('${p.txId}','approve')" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-black text-xs font-black">Approve (30d)</button>
+                <button onclick="reviewPayment('${p.txId}','approve')" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-black text-xs font-black">Approve All Ep (30d)</button>
                 <button onclick="reviewPayment('${p.txId}','reject')" class="px-3 py-1.5 rounded-lg bg-apRed text-white text-xs font-bold">Reject</button>
               </div>
             ` : ''}
@@ -1228,7 +1313,8 @@
     }
 
     async function reviewPayment(txId, action) {
-      const pin = (document.getElementById('adminPinInput')?.value || sessionStorage.getItem('alfredplay_admin_pin') || '').trim();
+      const pin = getAdminPin();
+      if (!pin) { showToast('Enter your Admin PIN first'); return; }
       const res = await fetch('/.netlify/functions/approve-payment', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
