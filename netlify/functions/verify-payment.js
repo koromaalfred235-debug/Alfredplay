@@ -98,46 +98,13 @@ export async function handler(event) {
     const existing = await paymentsStore.get(txId, { type: "json" });
 
     if (existing) {
-      if (existing.status === "approved") {
-        const unlocksStore = openStore("alfredplay-unlocks");
-        const unlockKey = `${existing.userEmail}:${existing.seriesId}`;
-        const unlockRecord = await unlocksStore.get(unlockKey, { type: "json" });
-        const expiresAt =
-          unlockRecord?.expiresAt ||
-          existing.expiresAt ||
-          new Date(Date.now() + THIRTY_DAYS_MS).toISOString();
-
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({
-            status: "unlocked",
-            txId,
-            seriesId: existing.seriesId,
-            expiresAt,
-            message: "Transaction already approved. Full series is unlocked for 30 days.",
-          }),
-        };
-      }
-
-      if (existing.status === "rejected") {
-        return {
-          statusCode: 409,
-          headers,
-          body: JSON.stringify({
-            error: "This Transaction ID was rejected. Submit a valid SMS receipt.",
-          }),
-        };
-      }
-
       return {
-        statusCode: 202,
+        statusCode: 409,
         headers,
         body: JSON.stringify({
-          status: "pending_review",
+          status: "already_used",
           txId,
-          seriesId: existing.seriesId,
-          message: `Receipt ${txId} is already pending admin approval.`,
+          error: `Transaction ID ${txId} has already been used and cannot be submitted again.`,
         }),
       };
     }
@@ -151,11 +118,28 @@ export async function handler(event) {
       phone: customerKey,
       amountNle: REQUIRED_AMOUNT_NLE,
       status: "pending_review",
+      usedOnce: true,
       submittedAt: nowIso,
       expiresAt: new Date(Date.now() + THIRTY_DAYS_MS).toISOString(),
     };
 
-    await paymentsStore.setJSON(txId, record);
+    try {
+      await paymentsStore.setJSON(txId, record, { onlyIfNew: true });
+    } catch (writeErr) {
+      const recheck = await paymentsStore.get(txId, { type: "json" });
+      if (recheck) {
+        return {
+          statusCode: 409,
+          headers,
+          body: JSON.stringify({
+            status: "already_used",
+            txId,
+            error: `Transaction ID ${txId} has already been used and cannot be submitted again.`,
+          }),
+        };
+      }
+      throw writeErr;
+    }
 
     return {
       statusCode: 202,
