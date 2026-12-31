@@ -3,6 +3,7 @@ import { connectLambda, getStore } from "@netlify/blobs";
 
 const DEFAULT_PRICE_NLE = 20;
 const DEFAULT_ACCESS_DAYS = 30;
+const MAX_EPISODE_NUMBER = 200;
 const ALLOWED_CATEGORIES = new Set([
   "Drama",
   "Comedy",
@@ -19,6 +20,15 @@ function openStore(name) {
     return getStore({ name, siteID, token });
   }
   return getStore(name);
+}
+
+function encodeRepoPath(filePath) {
+  return String(filePath || "")
+    .replace(/^\/+/, "")
+    .split("/")
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join("/");
 }
 
 function slugifySeriesId(value) {
@@ -43,6 +53,35 @@ function sanitizeUrl(value) {
   return "";
 }
 
+function extractProvidedPin(event, body = {}) {
+  const headerPin =
+    event.headers?.["x-admin-pin"] ||
+    event.headers?.["X-Admin-Pin"] ||
+    event.headers?.["authorization"]?.replace(/^Bearer\s+/i, "") ||
+    "";
+  return String(body.pin || body.adminPin || headerPin || "").trim();
+}
+
+function normalizeExistingMap(rawMap) {
+  const normalized = {};
+  if (!rawMap || typeof rawMap !== "object") return normalized;
+
+  for (const [key, val] of Object.entries(rawMap)) {
+    const epNum = Number(key);
+    if (!Number.isInteger(epNum) || epNum < 1 || epNum > MAX_EPISODE_NUMBER) {
+      continue;
+    }
+    const url =
+      typeof val === "string"
+        ? sanitizeUrl(val)
+        : sanitizeUrl(val?.url || val?.videoUrl);
+    if (url) {
+      normalized[String(epNum)] = url;
+    }
+  }
+  return normalized;
+}
+
 function normalizeSeriesItem(input) {
   const title = String(input?.title || "").trim();
   if (!title) return null;
@@ -58,10 +97,20 @@ function normalizeSeriesItem(input) {
   const rawEpisodes = Array.isArray(input?.episodes) ? input.episodes : [];
   const episodes = [];
   const privatePaidEpisodes = {};
+  const seenEpisodes = new Set();
 
   rawEpisodes.forEach((ep, index) => {
-    const epNum = Number(ep?.ep ?? ep?.num ?? index + 1);
-    const validEpNum = Number.isFinite(epNum) && epNum > 0 ? epNum : index + 1;
+    const candidateNum = Number(ep?.ep ?? ep?.num ?? index + 1);
+    const validEpNum =
+      Number.isInteger(candidateNum) &&
+      candidateNum >= 1 &&
+      candidateNum <= MAX_EPISODE_NUMBER
+        ? candidateNum
+        : index + 1;
+
+    if (seenEpisodes.has(validEpNum)) return;
+    seenEpisodes.add(validEpNum);
+
     const rawUrl = sanitizeUrl(ep?.videoUrl || ep?.url);
 
     // Skip completely empty slots (so 30- or 40-episode dramas leave blanks safely)
@@ -93,6 +142,8 @@ function normalizeSeriesItem(input) {
       }
     }
   });
+
+  episodes.sort((a, b) => a.ep - b.ep);
 
   return {
     seriesItem: {
@@ -135,7 +186,7 @@ export async function handler(event) {
   }
 
   const adminPin = String(process.env.ADMIN_PIN || "").trim();
-  const providedPin = String(body.pin || body.adminPin || "").trim();
+  const providedPin = extractProvidedPin(event, body);
   if (!adminPin || !providedPin || providedPin !== adminPin) {
     return {
       statusCode: 401,
@@ -158,21 +209,23 @@ export async function handler(event) {
   const githubToken = process.env.GITHUB_TOKEN || "";
   const githubRepo = process.env.GITHUB_REPO || "";
   const githubBranch = process.env.GITHUB_BRANCH || "main";
-  const catalogPath = (process.env.CATALOG_PATH || "catalog.json").replace(/^\/+/, "");
+  const encodedCatalogPath = encodeRepoPath(
+    process.env.CATALOG_PATH || "catalog.json"
+  );
 
-  if (!githubToken || !githubRepo) {
+  if (!githubToken || !githubRepo || !encodedCatalogPath) {
     return {
       statusCode: 500,
       headers,
       body: JSON.stringify({
-        error: "Missing GITHUB_TOKEN or GITHUB_REPO environment variable",
+        error: "Missing GITHUB_TOKEN, GITHUB_REPO, or valid CATALOG_PATH",
       }),
     };
   }
 
-  const contentsUrl = `https://api.github.com/repos/${githubRepo}/contents/${encodeURIComponent(
-    catalogPath
-  )}?ref=${encodeURIComponent(githubBranch)}`;
+  const contentsUrl = `https://api.github.com/repos/${githubRepo}/contents/${encodedCatalogPath}?ref=${encodeURIComponent(
+    githubBranch
+  )}`;
 
   const ghHeaders = {
     Authorization: `Bearer ${githubToken}`,
@@ -230,7 +283,7 @@ export async function handler(event) {
   };
 
   const putRes = await fetch(
-    `https://api.github.com/repos/${githubRepo}/contents/${encodeURIComponent(catalogPath)}`,
+    `https://api.github.com/repos/${githubRepo}/contents/${encodedCatalogPath}`,
     {
       method: "PUT",
       headers: {
@@ -256,26 +309,30 @@ export async function handler(event) {
   const putData = await putRes.json();
 
   // Save private paid episode MP4 URLs to Netlify Blobs (alfredplay-episodes)
-  if (Object.keys(privatePaidEpisodes).length > 0) {
-    try {
-      connectLambda(event);
-      const episodesStore = openStore("alfredplay-episodes");
-      const existingMap = (await episodesStore.get(seriesItem.id, { type: "json" })) || {};
-      await episodesStore.setJSON(seriesItem.id, {
-        ...existingMap,
-        ...privatePaidEpisodes,
-      });
-    } catch (err) {
-      console.error("Failed to save paid episode URLs to Blobs:", err);
-      return {
-        statusCode: 500,
-        headers,
-        body: JSON.stringify({
-          error: "Published to catalog.json, but failed to save paid episode URLs.",
-          detail: err?.message || String(err),
-        }),
-      };
+  let totalPaidEpisodesInStore = 0;
+  try {
+    connectLambda(event);
+    const episodesStore = openStore("alfredplay-episodes");
+    const rawExistingMap = await episodesStore.get(seriesItem.id, { type: "json" });
+    const mergedMap = {
+      ...normalizeExistingMap(rawExistingMap),
+      ...privatePaidEpisodes,
+    };
+
+    if (Object.keys(mergedMap).length > 0) {
+      await episodesStore.setJSON(seriesItem.id, mergedMap);
     }
+    totalPaidEpisodesInStore = Object.keys(mergedMap).length;
+  } catch (err) {
+    console.error("Failed to save paid episode URLs to Blobs:", err);
+    return {
+      statusCode: 500,
+      headers,
+      body: JSON.stringify({
+        error: "Published to catalog.json, but failed to save paid episode URLs.",
+        detail: err?.message || String(err),
+      }),
+    };
   }
 
   return {
@@ -286,8 +343,9 @@ export async function handler(event) {
       seriesId: seriesItem.id,
       episodeCount: seriesItem.episodes.length,
       paidEpisodesSaved: Object.keys(privatePaidEpisodes).length,
+      totalPaidEpisodesInStore,
       commitSha: putData.commit?.sha || null,
-      message: `Published "${seriesItem.title}" (${seriesItem.episodes.length} episodes) to ${catalogPath}.`,
+      message: `Published "${seriesItem.title}" (${seriesItem.episodes.length} episodes) to catalog.`,
     }),
   };
 }
