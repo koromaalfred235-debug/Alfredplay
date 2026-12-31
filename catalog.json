@@ -1,6 +1,269 @@
 {
   "series": [
     {
+      "id": "she-rejected-the-king-s01",
+      "title": "She_Rejected_the_King_S01",
+      "category": "Drama",
+      "poster": "https://placehold.co/600x900/141418/d4af37?text=She_Rejected_the_King_S01",
+      "description": "Never leave a man that loves you so much.",
+      "priceNle": 20,
+      "accessDays": 30,
+      "episodes": [
+        {
+          "ep": 1,
+          "title": "Episode 1",
+          "free": true,
+          "videoUrl": "https://files.catbox.moe/vv77yq.mp4"
+        },
+        {
+          "ep": 2,
+          "title": "Episode 2",
+          "free": true,
+          "videoUrl": "https://files.catbox.moe/n7yb23.mp4"
+        },
+        {
+          "ep": 3,
+          "title": "Episode 3",
+          "free": false
+        },
+        {
+          "ep": 4,
+          "title": "Episode 4",
+          "free": false
+        },
+        {
+          "ep": 5,
+          "title": "Episode 5",
+          "free": false
+        },
+        {
+          "ep": 6,
+          "title": "Episode 6",
+          "free": false
+        },
+        {
+          "ep": 7,
+          "title": "Episode 7",
+          "free": false
+        },
+        {
+          "ep": 8,
+          "title": "Episode 8",
+          "free": false
+        },
+        {
+          "ep": 9,
+          "title": "Episode 9",
+          "free": false
+        },
+        {
+          "ep": 10,
+          "title": "Episode 10",
+          "free": false
+        },
+        {
+          "ep": 11,
+          "title": "Episode 11",
+          "free": false
+        },
+        {
+          "ep": 12,
+          "title": "Episode 12",
+          "free": false
+        },
+        {
+          "ep": 13,
+          "title": "Episode 13",
+          "free": false
+        },
+        {
+          "ep": 14,
+          "title": "Episode 14",
+          "free": false
+        },
+        {
+          "ep": 15,
+          "title": "Episode 15",
+          "free": false
+        },
+        {
+          "ep": 16,
+          "title": "Episode 16",
+          "free": false
+        },
+        {
+          "ep": 17,
+          "title": "Episode 17",
+          "free": false
+        },
+        {
+          "ep": 18,
+          "title": "Episode 18",
+          "free": false
+        },
+        {
+          "ep": 19,
+          "title": "Episode 19",
+          "free": false
+        },
+        {
+          "ep": 20,
+          "title": "Episode 20",
+          "free": false
+        },
+        {
+          "ep": 21,
+          "title": "Episode 21",
+          "free": false
+        },
+        {
+          "ep": 22,
+          "title": "Episode 22",
+          "free": false
+        },
+        {
+          "ep": 23,
+          "title": "Episode 23",
+          "free": false
+        },
+        {
+          "ep": 24,
+          "title": "Episode 24",
+          "free": false
+        },
+        {
+          "ep": 25,
+          "title": "Episode 25",
+          "free": false
+        },
+        {
+          "ep": 26,
+          "title": "Episode 26",
+          "free": false
+        },
+        {
+          "ep": 27,
+          "title": "Episode 27",
+          "free": false
+        },
+        {
+          "ep": 28,
+          "title": "Episode 28",
+          "free": false
+        },
+        {
+          "ep": 29,
+          "title": "Episode 29",
+          "free": false
+        },
+        {
+          "ep": 30,
+          "title": "Episode 30",
+          "free": false
+        },
+        {
+          "ep": 31,
+          "title": "Episode 31",
+          "free": false
+        },
+        {
+          "ep": 32,
+          "title": "Episode 32",
+          "free": false
+        },
+        {
+          "ep": 33,
+          "title": "Episode 33",
+          "free": false
+        },
+        {
+          "ep": 34,
+          "title": "Episode 34",
+          "free": false
+        },
+        {
+          "ep": 35,
+          "title": "Episode 35",
+          "free": false
+        },
+        {
+          "ep": 36,
+          "title": "Episode 36",
+          "free": false
+        },
+        {
+          "ep": 37,
+          "title": "Episode 37",
+          "free": false
+        },
+        {
+          "ep": 38,
+          "title": "Episode 38",
+          "free": false
+        },
+        {
+          "ep": 39,
+          "title": "Episode 39",
+          "free": false
+        },
+        {
+          "ep": 40,
+          "title": "Episode 40",
+          "free": false
+        },
+        {
+          "ep": 41,
+          "title": "Episode 41",
+          "free": false
+        },
+        {
+          "ep": 42,
+          "title": "Episode 42",
+          "free": false
+        },
+        {
+          "ep": 43,
+          "title": "Episode 43",
+          "free": false
+        },
+        {
+          "ep": 44,
+          "title": "Episode 44",
+          "free": false
+        },
+        {
+          "ep": 45,
+          "title": "Episode 45",
+          "free": false
+        },
+        {
+          "ep": 46,
+          "title": "Episode 46",
+          "free": false
+        },
+        {
+          "ep": 47,
+          "title": "Episode 47",
+          "free": false
+        },
+        {
+          "ep": 48,
+          "title": "Episode 48",
+          "free": false
+        },
+        {
+          "ep": 49,
+          "title": "Episode 49",
+          "free": false
+        },
+        {
+          "ep": 50,
+          "title": "Episode 50",
+          "free": false
+        }
+      ]
+    },
+    {
       "id": "amazing-drama",
       "title": "Amazing drama",
       "category": "Drama",
