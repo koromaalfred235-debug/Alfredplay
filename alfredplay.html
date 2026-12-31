@@ -796,7 +796,7 @@
         const res = await fetch('/.netlify/functions/get-episode', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userEmail: phoneKey, seriesId: ep.series.id, epNumber: ep.num }),
+          body: JSON.stringify({ userEmail: phoneKey, seriesId: ep.series.id, episode: ep.num }),
         });
         if (!res.ok) return '';
         const data = await res.json();
@@ -1181,8 +1181,31 @@
       if (activeAdminTab === 'overview') {
         content = `<div class="grid grid-cols-2 lg:grid-cols-3 gap-4"><div class="rounded-2xl bg-apCard border border-white/10 p-4"><div class="text-xs text-zinc-400">Confirmed Revenue</div><div class="text-2xl font-black text-apGold mt-1">NLe ${totalRevenue}</div></div><div class="rounded-2xl bg-apCard border border-white/10 p-4"><div class="text-xs text-zinc-400">Total Series</div><div class="text-2xl font-black mt-1">${state.series.length}</div></div><div class="rounded-2xl bg-apCard border border-white/10 p-4"><div class="text-xs text-zinc-400">Transactions</div><div class="text-2xl font-black mt-1">${state.transactions.length}</div></div></div>`;
       } else if (activeAdminTab === 'upload') {
+        const episodeRows = Array.from({ length: 60 }, (_, idx) => {
+          const epNum = idx + 1;
+          const isFreeDefault = epNum <= 2;
+          return `
+            <div class="grid sm:grid-cols-12 gap-2 items-center rounded-xl bg-zinc-900/80 border border-white/10 p-2.5">
+              <div class="sm:col-span-2 text-xs font-bold ${isFreeDefault ? 'text-emerald-400' : 'text-apGold'}">
+                Ep ${epNum} ${isFreeDefault ? '(FREE)' : '(PAID)'}
+              </div>
+              <input
+                id="upEpTitle_${epNum}"
+                placeholder="Episode ${epNum} title (optional)"
+                class="sm:col-span-4 rounded-lg bg-zinc-950 border border-white/10 px-2.5 py-1.5 text-xs outline-none"
+              />
+              <input
+                id="upEpUrl_${epNum}"
+                type="url"
+                placeholder="https://.../ep${epNum}.mp4 (optional)"
+                class="sm:col-span-6 rounded-lg bg-zinc-950 border border-white/10 px-2.5 py-1.5 text-xs outline-none"
+              />
+            </div>
+          `;
+        }).join('');
+
         content = `
-          <form onsubmit="handleAdminUploadSeries(event)" class="max-w-2xl rounded-2xl bg-apCard border border-white/10 p-5 space-y-4">
+          <form onsubmit="handleAdminUploadSeries(event)" class="max-w-3xl rounded-2xl bg-apCard border border-white/10 p-5 space-y-4">
             <h3 class="text-base font-black text-apGold">Upload New Series (Published Online for All Visitors)</h3>
             <div class="grid sm:grid-cols-2 gap-3">
               <input id="upTitle" required placeholder="Series Name" class="rounded-xl bg-zinc-900 border border-white/10 px-3 py-2 text-sm outline-none" />
@@ -1190,14 +1213,17 @@
             </div>
             <input id="upPoster" placeholder="Poster URL (optional)" class="w-full rounded-xl bg-zinc-900 border border-white/10 px-3 py-2 text-sm outline-none" />
             <textarea id="upDesc" required rows="2" placeholder="Short description..." class="w-full rounded-xl bg-zinc-900 border border-white/10 px-3 py-2 text-sm outline-none"></textarea>
-            <div class="grid sm:grid-cols-2 gap-3">
-              <input id="upEp1" required placeholder="Ep 1 Title (FREE)" class="rounded-xl bg-zinc-900 border border-emerald-500/30 px-3 py-2 text-sm outline-none" />
-              <input id="upEp1Url" placeholder="Ep 1 Direct .mp4 URL" class="rounded-xl bg-zinc-900 border border-emerald-500/30 px-3 py-2 text-sm outline-none" />
-              <input id="upEp2" required placeholder="Ep 2 Title (FREE)" class="rounded-xl bg-zinc-900 border border-emerald-500/30 px-3 py-2 text-sm outline-none" />
-              <input id="upEp2Url" placeholder="Ep 2 Direct .mp4 URL" class="rounded-xl bg-zinc-900 border border-emerald-500/30 px-3 py-2 text-sm outline-none" />
-              <input id="upEp3" required placeholder="Ep 3 Title (LOCKED • NLe 20)" class="rounded-xl bg-zinc-900 border border-apRed/40 px-3 py-2 text-sm outline-none" />
-              <input id="upEp3Url" placeholder="Ep 3 .mp4 URL (server-gated)" class="rounded-xl bg-zinc-900 border border-apRed/40 px-3 py-2 text-sm outline-none" />
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-zinc-200">Episodes 1–60 (All Optional — Leave Unused Slots Blank)</span>
+                <span class="text-zinc-400">30 or 40 episodes? Just fill what you have.</span>
+              </div>
+              <div class="max-h-96 overflow-y-auto space-y-2 pr-1">
+                ${episodeRows}
+              </div>
             </div>
+
             <button type="submit" class="px-6 py-2.5 rounded-xl gold-gradient text-black text-sm font-black">Publish Series Online</button>
             <p id="uploadSeriesStatus" class="text-xs text-apGold"></p>
           </form>
@@ -1219,7 +1245,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div><div class="text-xs font-bold uppercase tracking-wider text-apGold">Private Administrator Panel</div><h2 class="text-2xl font-black">AlfredPlay Dashboard</h2></div>
           <div class="flex gap-2 overflow-x-auto no-scrollbar items-center">
-            ${navTabs.map(t => `<button onclick="setAdminTab('${t.id}')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border ${activeAdminTab === t.id ? 'gold-gradient text-black border-transparent' : 'bg-zinc-900 text-zinc-300 border-white/10'}">${t.label}</button>`).join('')}
+            ${navTabs.map(t => `<button onclick="setAdminTab('${t.id}')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border ${activeAdminTab === t ? 'gold-gradient text-black border-transparent' : 'bg-zinc-900 text-zinc-300 border-white/10'}">${t.label}</button>`).join('')}
             <button type="button" onclick="lockAdminPanel()" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold bg-zinc-900 text-apRed border border-apRed/40">Lock Admin</button>
           </div>
         </div>
@@ -1237,17 +1263,38 @@
       const seriesId = slugifySeriesId(title) || ('s-' + Date.now());
       const statusEl = document.getElementById('uploadSeriesStatus');
 
-      const episodes = [
-        { ep: 1, title: document.getElementById('upEp1').value.trim(), free: true, videoUrl: document.getElementById('upEp1Url').value.trim() },
-        { ep: 2, title: document.getElementById('upEp2').value.trim(), free: true, videoUrl: document.getElementById('upEp2Url').value.trim() },
-        { ep: 3, title: document.getElementById('upEp3').value.trim(), free: false, videoUrl: '' },
-      ];
+      const episodes = [];
+      for (let epNum = 1; epNum <= 60; epNum++) {
+        const epTitle = (document.getElementById(`upEpTitle_${epNum}`)?.value || '').trim();
+        const videoUrl = (document.getElementById(`upEpUrl_${epNum}`)?.value || '').trim();
+        if (!epTitle && !videoUrl) continue;
+
+        episodes.push({
+          ep: epNum,
+          title: epTitle || `Episode ${epNum}`,
+          free: epNum <= 2,
+          ...(videoUrl ? { videoUrl } : {}),
+        });
+      }
+
+      if (!episodes.length) {
+        statusEl.textContent = 'Add at least one episode title or MP4 link.';
+        return;
+      }
 
       state.series.unshift({
         id: seriesId, title, category, description,
         gradient: 'linear-gradient(160deg, #450a0a 0%, #18181b 55%, #000000 100%)',
         accent: '#d4af37', poster, purchases: 0,
-        episodes: episodes.map(ep => ({ id: `${seriesId}-e${ep.ep}`, num: ep.ep, title: ep.title, views: 0, likes: 0, duration: '3:00', videoUrl: ep.videoUrl })),
+        episodes: episodes.map(ep => ({
+          id: `${seriesId}-e${ep.ep}`,
+          num: ep.ep,
+          title: ep.title,
+          views: 0,
+          likes: 0,
+          duration: '3:00',
+          videoUrl: ep.free ? (ep.videoUrl || '') : '',
+        })),
       });
       saveState();
 
@@ -1258,7 +1305,7 @@
         return;
       }
 
-      statusEl.textContent = 'Publishing online to shared catalog.json...';
+      statusEl.textContent = `Publishing ${episodes.length} episode(s) online...`;
       try {
         const res = await fetch('/.netlify/functions/publish-series', {
           method: 'POST',
@@ -1268,8 +1315,9 @@
             seriesItem: { id: seriesId, title, category, poster, description, priceNle: 20, accessDays: 30, episodes },
           }),
         });
+        const data = await res.json().catch(() => ({}));
         statusEl.textContent = res.ok
-          ? 'Published! Every visitor will see this series once Netlify finishes deploying.'
+          ? `Published ${data.episodeCount || episodes.length} episode(s) (${data.paidEpisodesSaved || 0} paid MP4s saved)!`
           : `Saved locally; publish failed (${res.status}). Check Netlify env vars.`;
       } catch (err) {
         statusEl.textContent = 'Saved locally (offline or function unreachable).';
