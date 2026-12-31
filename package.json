@@ -1,0 +1,17 @@
+{
+  "name": "alfredplay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AlfredPlay streaming storefront and Netlify serverless functions",
+  "engines": {
+    "node": ">=18.17.0"
+  },
+  "scripts": {
+    "dev": "netlify dev",
+    "check": "node --check netlify/functions/approve-payment.js && node --check netlify/functions/verify-payment.js"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^8.0.0"
+  }
+}
