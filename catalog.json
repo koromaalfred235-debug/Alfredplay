@@ -1,6 +1,34 @@
 {
   "series": [
     {
+      "id": "amazing-drama",
+      "title": "Amazing drama",
+      "category": "Drama",
+      "poster": "https://files.catbox.moe/y133ry.mp4",
+      "description": "Rejected king found",
+      "priceNle": 20,
+      "accessDays": 30,
+      "episodes": [
+        {
+          "ep": 1,
+          "title": "Rejected crown King",
+          "free": true,
+          "videoUrl": "https://files.catbox.moe/y133ry.mp4"
+        },
+        {
+          "ep": 2,
+          "title": "Ep 2",
+          "free": true,
+          "videoUrl": "https://files.catbox.moe/y133ry.mp4"
+        },
+        {
+          "ep": 3,
+          "title": "Ep 3",
+          "free": false
+        }
+      ]
+    },
+    {
       "id": "waterloo-stories",
       "title": "Waterloo Stories",
       "category": "Drama",
@@ -9,9 +37,23 @@
       "priceNle": 20,
       "accessDays": 30,
       "episodes": [
-        { "ep": 1, "title": "Episode 1", "free": true, "videoUrl": "https://your-host.com/ep1.mp4" },
-        { "ep": 2, "title": "Episode 2", "free": true, "videoUrl": "https://your-host.com/ep2.mp4" },
-        { "ep": 3, "title": "Episode 3", "free": false }
+        {
+          "ep": 1,
+          "title": "Episode 1",
+          "free": true,
+          "videoUrl": "https://your-host.com/ep1.mp4"
+        },
+        {
+          "ep": 2,
+          "title": "Episode 2",
+          "free": true,
+          "videoUrl": "https://your-host.com/ep2.mp4"
+        },
+        {
+          "ep": 3,
+          "title": "Episode 3",
+          "free": false
+        }
       ]
     }
   ]
