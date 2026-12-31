@@ -3,6 +3,10 @@ import { connectLambda, getStore } from "@netlify/blobs";
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
+function normalizeContactKey(raw) {
+  return String(raw || "").trim().replace(/\s+/g, "").toLowerCase();
+}
+
 function openStore(name) {
   const siteID = process.env.NETLIFY_SITE_ID;
   const token = process.env.NETLIFY_BLOBS_TOKEN;
@@ -132,13 +136,24 @@ export async function handler(event) {
       };
     }
 
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
 
     if (action === "reject") {
+      if (existing.status === "approved") {
+        return {
+          statusCode: 409,
+          headers,
+          body: JSON.stringify({
+            error: `Payment ${txId} is already approved and cannot be rejected.`,
+          }),
+        };
+      }
+
       const updated = {
         ...existing,
         status: "rejected",
-        reviewedAt: nowIso,
+        reviewedAt: existing.reviewedAt || nowIso,
       };
       await paymentsStore.setJSON(txId, updated);
 
@@ -154,29 +169,44 @@ export async function handler(event) {
       };
     }
 
-    // Approve & grant 30-day access
-    const expiresAt = new Date(Date.now() + THIRTY_DAYS_MS).toISOString();
-    const customerKey = String(existing.userEmail || existing.phone || "")
-      .trim()
-      .toLowerCase();
+    // Approve & grant 30-day series-wide access
+    const customerKey = normalizeContactKey(existing.userEmail || existing.phone);
     const seriesId = String(existing.seriesId || "").trim().toLowerCase();
+    const unlockKey = customerKey && seriesId ? `${customerKey}:${seriesId}` : "";
+
+    let existingUnlock = null;
+    if (unlockKey) {
+      existingUnlock = await unlocksStore.get(unlockKey, { type: "json" });
+    }
+
+    const existingExpMs = new Date(
+      existingUnlock?.expiresAt || existing.expiresAt || 0
+    ).getTime();
+    const hasActiveExpiry = existing.status === "approved" && existingExpMs > nowMs;
+    const expiresAt = hasActiveExpiry
+      ? new Date(existingExpMs).toISOString()
+      : new Date(nowMs + THIRTY_DAYS_MS).toISOString();
 
     const updatedPayment = {
       ...existing,
+      userEmail: customerKey || existing.userEmail,
+      phone: customerKey || existing.phone,
+      seriesId,
       status: "approved",
-      reviewedAt: nowIso,
+      reviewedAt: existing.reviewedAt || nowIso,
       expiresAt,
     };
 
     await paymentsStore.setJSON(txId, updatedPayment);
 
-    if (customerKey && seriesId) {
-      const unlockKey = `${customerKey}:${seriesId}`;
+    if (unlockKey) {
       await unlocksStore.setJSON(unlockKey, {
         txId,
         userEmail: customerKey,
         seriesId,
-        approvedAt: nowIso,
+        status: "active",
+        unlockedAllEpisodes: true,
+        approvedAt: existingUnlock?.approvedAt || nowIso,
         expiresAt,
       });
     }
