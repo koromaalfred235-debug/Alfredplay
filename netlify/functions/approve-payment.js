@@ -1,7 +1,13 @@
-// netlify/functions/approve-payment.js
+// netlify/functions/verify-payment.js
 import { getStore } from "@netlify/blobs";
 
+const REQUIRED_AMOUNT_NLE = 20;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+const ALLOWED_METHODS = new Set(["Orange Money", "Afrimoney"]);
+
+function normalizeContactKey(raw) {
+  return String(raw || "").trim().replace(/\s+/g, "").toLowerCase();
+}
 
 export async function handler(event) {
   const headers = {
@@ -9,72 +15,145 @@ export async function handler(event) {
     "Cache-Control": "no-store",
   };
 
-  if (event.httpMethod === "GET") {
-    const pin = event.queryStringParameters?.pin || "";
-    if (!pin || pin !== process.env.ADMIN_PIN) {
-      return { statusCode: 401, headers, body: JSON.stringify({ error: "Unauthorized" }) };
-    }
-
-    const paymentsStore = getStore("alfredplay-payments");
-    const { blobs } = await paymentsStore.list();
-    const items = await Promise.all(
-      blobs.map(async (b) => paymentsStore.get(b.key, { type: "json" }))
-    );
-
+  if (event.httpMethod !== "POST") {
     return {
-      statusCode: 200,
+      statusCode: 405,
       headers,
-      body: JSON.stringify({ payments: items.filter(Boolean) }),
+      body: JSON.stringify({ error: "Method Not Allowed" }),
     };
   }
 
-  if (event.httpMethod !== "POST") {
-    return { statusCode: 405, headers, body: JSON.stringify({ error: "Method Not Allowed" }) };
+  let body = {};
+  try {
+    body = JSON.parse(event.body || "{}");
+  } catch {
+    return {
+      statusCode: 400,
+      headers,
+      body: JSON.stringify({ error: "Invalid JSON request body" }),
+    };
   }
 
-  const { pin, txId, action } = JSON.parse(event.body || "{}");
-  if (!pin || pin !== process.env.ADMIN_PIN) {
-    return { statusCode: 401, headers, body: JSON.stringify({ error: "Unauthorized" }) };
+  const method = String(body.method || "").trim();
+  const txId = String(body.txId || "").trim().toUpperCase();
+  const seriesId = String(body.seriesId || "").trim().toLowerCase();
+  const customerKey = normalizeContactKey(body.phone || body.userEmail);
+  const amountNle = Number(body.amountNle);
+
+  if (!ALLOWED_METHODS.has(method)) {
+    return {
+      statusCode: 400,
+      headers,
+      body: JSON.stringify({ error: "Select Orange Money or Afrimoney." }),
+    };
   }
 
-  const cleanTx = String(txId || "").trim().toUpperCase();
-  if (!cleanTx || !["approve", "reject"].includes(action)) {
-    return { statusCode: 400, headers, body: JSON.stringify({ error: "Invalid txId or action" }) };
+  if (!/^[A-Z0-9._-]{6,40}$/.test(txId)) {
+    return {
+      statusCode: 400,
+      headers,
+      body: JSON.stringify({ error: "Invalid SMS Transaction ID." }),
+    };
+  }
+
+  if (!/^[a-z0-9-]{2,80}$/.test(seriesId)) {
+    return {
+      statusCode: 400,
+      headers,
+      body: JSON.stringify({ error: "Invalid series identifier." }),
+    };
+  }
+
+  if (!customerKey || customerKey.length < 7) {
+    return {
+      statusCode: 400,
+      headers,
+      body: JSON.stringify({ error: "Enter a valid phone number." }),
+    };
+  }
+
+  if (Number(amountNle) !== REQUIRED_AMOUNT_NLE) {
+    return {
+      statusCode: 400,
+      headers,
+      body: JSON.stringify({
+        error: `Series unlock requires exactly NLe ${REQUIRED_AMOUNT_NLE}.`,
+      }),
+    };
   }
 
   const paymentsStore = getStore("alfredplay-payments");
-  const record = await paymentsStore.get(cleanTx, { type: "json" });
-  if (!record) {
-    return { statusCode: 404, headers, body: JSON.stringify({ error: "Payment record not found" }) };
+  const existing = await paymentsStore.get(txId, { type: "json" });
+
+  if (existing) {
+    if (existing.status === "approved") {
+      const unlocksStore = getStore("alfredplay-unlocks");
+      const unlockKey = `${existing.userEmail}:${existing.seriesId}`;
+      const unlockRecord = await unlocksStore.get(unlockKey, { type: "json" });
+      const expiresAt =
+        unlockRecord?.expiresAt ||
+        existing.expiresAt ||
+        new Date(Date.now() + THIRTY_DAYS_MS).toISOString();
+
+      return {
+        statusCode: 200,
+        headers,
+        body: JSON.stringify({
+          status: "unlocked",
+          txId,
+          seriesId: existing.seriesId,
+          expiresAt,
+          message: "Transaction already approved. Full series is unlocked for 30 days.",
+        }),
+      };
+    }
+
+    if (existing.status === "rejected") {
+      return {
+        statusCode: 409,
+        headers,
+        body: JSON.stringify({
+          error: "This Transaction ID was rejected. Submit a valid SMS receipt.",
+        }),
+      };
+    }
+
+    return {
+      statusCode: 202,
+      headers,
+      body: JSON.stringify({
+        status: "pending_review",
+        txId,
+        seriesId: existing.seriesId,
+        message: `Receipt ${txId} is already pending admin approval.`,
+      }),
+    };
   }
 
-  if (action === "reject") {
-    record.status = "rejected";
-    record.reviewedAt = new Date().toISOString();
-    await paymentsStore.setJSON(cleanTx, record);
-    return { statusCode: 200, headers, body: JSON.stringify({ ok: true, record }) };
-  }
+  const nowIso = new Date().toISOString();
+  const record = {
+    txId,
+    method,
+    seriesId,
+    userEmail: customerKey, // Stored under userEmail field for approve-payment.js compatibility
+    phone: customerKey,
+    amountNle: REQUIRED_AMOUNT_NLE,
+    status: "pending_review",
+    submittedAt: nowIso,
+    expiresAt: new Date(Date.now() + THIRTY_DAYS_MS).toISOString(),
+  };
 
-  const expiresAt = new Date(Date.now() + THIRTY_DAYS_MS).toISOString();
-  record.status = "approved";
-  record.expiresAt = expiresAt;
-  record.reviewedAt = new Date().toISOString();
-  await paymentsStore.setJSON(cleanTx, record);
-
-  const unlocksStore = getStore("alfredplay-unlocks");
-  const unlockKey = `${record.userEmail}:${record.seriesId}`;
-  await unlocksStore.setJSON(unlockKey, {
-    userEmail: record.userEmail,
-    seriesId: record.seriesId,
-    txId: cleanTx,
-    method: record.method,
-    amountNle: record.amountNle,
-    expiresAt,
-  });
+  await paymentsStore.setJSON(txId, record);
 
   return {
-    statusCode: 200,
+    statusCode: 202,
     headers,
-    body: JSON.stringify({ ok: true, record, expiresAt }),
+    body: JSON.stringify({
+      status: "pending_review",
+      txId,
+      seriesId,
+      amountNle: REQUIRED_AMOUNT_NLE,
+      message: `Receipt ${txId} submitted for NLe ${REQUIRED_AMOUNT_NLE}. Once approved, ALL episodes unlock for 30 days.`,
+    }),
   };
 }
