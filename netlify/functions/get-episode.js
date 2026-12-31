@@ -1,6 +1,8 @@
 // netlify/functions/get-episode.js
 import { connectLambda, getStore } from "@netlify/blobs";
 
+const MAX_EPISODE_NUMBER = 200;
+
 function openStore(name) {
   const siteID = process.env.NETLIFY_SITE_ID;
   const token = process.env.NETLIFY_BLOBS_TOKEN;
@@ -22,6 +24,22 @@ function parsePaidEpisodeUrls() {
 
 function normalizeContactKey(raw) {
   return String(raw || "").trim().replace(/\s+/g, "").toLowerCase();
+}
+
+async function resolveEpisodeUrl(seriesId, episodeNumber) {
+  // 1. Check Netlify Blobs first (supports 1-60+ episodes, sparse/gapped numbers)
+  const episodesStore = openStore("alfredplay-episodes");
+  const seriesEpisodes = (await episodesStore.get(seriesId, { type: "json" })) || {};
+  const blobEntry = seriesEpisodes[String(episodeNumber)];
+  const blobUrl =
+    typeof blobEntry === "string"
+      ? blobEntry.trim()
+      : String(blobEntry?.url || blobEntry?.videoUrl || "").trim();
+
+  // 2. Fallback to PAID_EPISODE_URLS env var
+  const paidUrls = parsePaidEpisodeUrls();
+  const episodeKey = `${seriesId}:${episodeNumber}`;
+  return blobUrl || String(paidUrls[episodeKey] || "").trim();
 }
 
 export async function handler(event) {
@@ -57,7 +75,12 @@ export async function handler(event) {
   const episodeNumber = Number(params.episode ?? params.ep ?? 0);
   const userEmail = normalizeContactKey(params.phone || params.userEmail);
 
-  if (!seriesId || !Number.isFinite(episodeNumber) || episodeNumber < 1) {
+  if (
+    !seriesId ||
+    !Number.isInteger(episodeNumber) ||
+    episodeNumber < 1 ||
+    episodeNumber > MAX_EPISODE_NUMBER
+  ) {
     return {
       statusCode: 400,
       headers,
@@ -65,49 +88,61 @@ export async function handler(event) {
     };
   }
 
-  if (!userEmail) {
+  const isFreeEpisode = episodeNumber <= 2;
+
+  if (!isFreeEpisode && !userEmail) {
     return {
       statusCode: 401,
       headers,
-      body: JSON.stringify({ error: "Phone or email is required to unlock." }),
+      body: JSON.stringify({
+        ok: false,
+        unlocked: false,
+        error: "Phone or email is required to unlock.",
+      }),
     };
   }
 
   try {
     connectLambda(event);
 
-    const unlocksStore = openStore("alfredplay-unlocks");
-    const unlockKey = `${userEmail}:${seriesId}`;
-    const unlockRecord = await unlocksStore.get(unlockKey, { type: "json" });
-    const expiresAt = unlockRecord?.expiresAt || null;
+    let expiresAt = null;
 
-    if (!expiresAt || Date.parse(expiresAt) <= Date.now()) {
-      return {
-        statusCode: 403,
-        headers,
-        body: JSON.stringify({ error: "Access expired or not approved yet." }),
-      };
+    if (!isFreeEpisode) {
+      const unlocksStore = openStore("alfredplay-unlocks");
+      const unlockKey = `${userEmail}:${seriesId}`;
+      const unlockRecord = await unlocksStore.get(unlockKey, { type: "json" });
+      expiresAt = unlockRecord?.expiresAt || null;
+      const expiresMs = expiresAt ? Date.parse(expiresAt) : NaN;
+      const status = String(unlockRecord?.status || "active").toLowerCase();
+
+      if (
+        !unlockRecord ||
+        status === "revoked" ||
+        status === "rejected" ||
+        !Number.isFinite(expiresMs) ||
+        expiresMs <= Date.now()
+      ) {
+        return {
+          statusCode: 403,
+          headers,
+          body: JSON.stringify({
+            ok: false,
+            unlocked: false,
+            error: "Access expired or not approved yet.",
+          }),
+        };
+      }
     }
 
-    // 1. Check Netlify Blobs first (supports 1-60+ episodes, sparse/gapped numbers, 30 vs 40 totals)
-    const episodesStore = openStore("alfredplay-episodes");
-    const seriesEpisodes = (await episodesStore.get(seriesId, { type: "json" })) || {};
-    const blobEntry = seriesEpisodes[String(episodeNumber)];
-    const blobUrl =
-      typeof blobEntry === "string"
-        ? blobEntry.trim()
-        : String(blobEntry?.url || blobEntry?.videoUrl || "").trim();
-
-    // 2. Fallback to PAID_EPISODE_URLS env var
-    const paidUrls = parsePaidEpisodeUrls();
-    const episodeKey = `${seriesId}:${episodeNumber}`;
-    const videoUrl = blobUrl || String(paidUrls[episodeKey] || "").trim();
+    const videoUrl = await resolveEpisodeUrl(seriesId, episodeNumber);
 
     if (!videoUrl) {
       return {
         statusCode: 404,
         headers,
         body: JSON.stringify({
+          ok: false,
+          unlocked: !isFreeEpisode,
           error: `Episode ${episodeNumber} URL is not configured yet.`,
         }),
       };
@@ -118,6 +153,8 @@ export async function handler(event) {
       headers,
       body: JSON.stringify({
         ok: true,
+        unlocked: true,
+        free: isFreeEpisode,
         seriesId,
         episode: episodeNumber,
         expiresAt,
