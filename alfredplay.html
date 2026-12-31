@@ -481,6 +481,7 @@
   <!-- ===================== APPLICATION JAVASCRIPT ===================== -->
   <script>
     const ADMIN_PIN_STORAGE_KEY = 'alfredplay_admin_pin';
+    const OFFLINE_VIDEO_CACHE = 'alfredplay-watched-videos-v1';
     const PAYMENT_NUMBERS = {
       orange: '+23276655025',
       afrimoney: '+23290655025',
@@ -515,6 +516,7 @@
       ],
       likedEpisodes: [],
       watchHistory: ['freetown-nights-e1'],
+      watchedOfflineEpisodes: [],
       userAccess: {},
       transactions: [],
       comments: [
@@ -536,6 +538,8 @@
     let adminAuthenticated = false;
     let feedObserver = null;
     let protectedVideoUrls = {};
+    let offlineObjectUrls = {};
+    let approvalSyncInFlight = false;
 
     function loadState() {
       try {
@@ -544,6 +548,7 @@
           const parsed = JSON.parse(saved);
           parsed.settings = parsed.settings || {};
           parsed.settings.priceNLe = 20;
+          parsed.watchedOfflineEpisodes = Array.isArray(parsed.watchedOfflineEpisodes) ? parsed.watchedOfflineEpisodes : [];
           return parsed;
         }
       } catch (e) {}
@@ -552,6 +557,85 @@
 
     function saveState() {
       try { localStorage.setItem('alfredplay_state_v1', JSON.stringify(state)); } catch (e) {}
+    }
+
+    function isEpisodeWatchedOffline(epId) {
+      return Array.isArray(state.watchedOfflineEpisodes) && state.watchedOfflineEpisodes.includes(epId);
+    }
+
+    async function saveEpisodeForOffline(epId, sourceUrl) {
+      if (!sourceUrl || sourceUrl.startsWith('blob:')) return;
+      try {
+        if ('caches' in window) {
+          const cache = await caches.open(OFFLINE_VIDEO_CACHE);
+          const req = new Request(sourceUrl, { mode: 'cors' });
+          const existing = await cache.match(req);
+          if (!existing) {
+            const resp = await fetch(req);
+            if (resp && resp.ok) {
+              await cache.put(req, resp.clone());
+            }
+          }
+        }
+      } catch (e) {}
+
+      if (!state.watchedOfflineEpisodes.includes(epId)) {
+        state.watchedOfflineEpisodes.push(epId);
+        saveState();
+      }
+    }
+
+    async function getOfflineVideoUrl(epId, sourceUrl) {
+      if (offlineObjectUrls[epId]) return offlineObjectUrls[epId];
+      if (!('caches' in window)) return '';
+      try {
+        const cache = await caches.open(OFFLINE_VIDEO_CACHE);
+        const candidates = [sourceUrl, protectedVideoUrls[epId]].filter(Boolean);
+        for (const u of candidates) {
+          const match = await cache.match(new Request(u));
+          if (match) {
+            const blob = await match.blob();
+            const objUrl = URL.createObjectURL(blob);
+            offlineObjectUrls[epId] = objUrl;
+            return objUrl;
+          }
+        }
+        const keys = await cache.keys();
+        for (const req of keys) {
+          if (req.url.includes(encodeURIComponent(epId)) || req.url.endsWith(`/${epId}.mp4`)) {
+            const match = await cache.match(req);
+            if (match) {
+              const blob = await match.blob();
+              const objUrl = URL.createObjectURL(blob);
+              offlineObjectUrls[epId] = objUrl;
+              return objUrl;
+            }
+          }
+        }
+      } catch (e) {}
+      return '';
+    }
+
+    function attachOfflineCompletionListeners() {
+      document.querySelectorAll('#snapFeedContainer .snap-slide').forEach(slide => {
+        const epId = slide.dataset.epId;
+        const video = slide.querySelector('video');
+        if (!video || video.dataset.offlineBound) return;
+        video.dataset.offlineBound = '1';
+
+        const markComplete = async () => {
+          const ep = getAllEpisodesFlat().find(x => x.id === epId);
+          const sourceUrl = ep?.videoUrl || protectedVideoUrls[epId] || video.currentSrc || video.getAttribute('src') || '';
+          await saveEpisodeForOffline(epId, sourceUrl);
+        };
+
+        video.addEventListener('ended', markComplete);
+        video.addEventListener('timeupdate', () => {
+          if (video.duration > 5 && video.currentTime >= video.duration - 1) {
+            markComplete();
+          }
+        });
+      });
     }
 
     function getAdminPin() {
@@ -647,6 +731,68 @@
       } catch (e) {}
     }
 
+    async function syncApprovedAccessFromServer(targetSeriesIds = null) {
+      if (approvalSyncInFlight || navigator.onLine === false) return false;
+      const phoneKey = getCustomerPhoneKey();
+      if (!phoneKey) return false;
+
+      const candidateIds = new Set(
+        Array.isArray(targetSeriesIds) && targetSeriesIds.length
+          ? targetSeriesIds
+          : [
+              ...state.transactions.filter(t => t.status === 'Pending' && t.seriesId).map(t => t.seriesId),
+              ...state.series.map(s => s.id),
+            ]
+      );
+
+      approvalSyncInFlight = true;
+      let changed = false;
+
+      try {
+        for (const seriesId of candidateIds) {
+          if (isSeriesUnlocked(seriesId)) continue;
+          const res = await fetch('/.netlify/functions/get-episode', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userEmail: phoneKey, seriesId, episode: 3 }),
+          });
+          if (!res.ok) continue;
+          const data = await res.json().catch(() => ({}));
+          if (data && (data.unlocked || data.videoUrl)) {
+            const expiresAt = data.expiresAt || new Date(Date.now() + 30 * 86400000).toISOString();
+            state.userAccess[seriesId] = {
+              purchasedAt: new Date().toISOString(),
+              expiresAt,
+              method: state.userAccess[seriesId]?.method || 'Approved',
+              customerPhone: phoneKey,
+            };
+            if (data.videoUrl) {
+              protectedVideoUrls[`${seriesId}-e3`] = data.videoUrl;
+            }
+            state.transactions.forEach(t => {
+              if (t.seriesId === seriesId && t.status === 'Pending') t.status = 'Success';
+            });
+            changed = true;
+          }
+        }
+      } catch (e) {}
+
+      approvalSyncInFlight = false;
+
+      if (changed) {
+        saveState();
+        renderHome();
+        if (!document.getElementById('view-feed').classList.contains('hidden')) {
+          renderFeed();
+        }
+        if (!document.getElementById('view-account').classList.contains('hidden')) {
+          renderAccount();
+        }
+        showToast('Payment approved — series unlocked!');
+      }
+      return changed;
+    }
+
     function switchView(view) {
       ['home', 'feed', 'account', 'admin'].forEach(v => document.getElementById('view-' + v).classList.add('hidden'));
       const target = document.getElementById('view-' + view);
@@ -658,9 +804,9 @@
         btn.classList.toggle('text-apGold', isCurrent);
         btn.classList.toggle('text-zinc-400', !isCurrent);
       });
-      if (view === 'home') renderHome();
-      if (view === 'feed') renderFeed();
-      if (view === 'account') renderAccount();
+      if (view === 'home') { renderHome(); syncApprovedAccessFromServer(); }
+      if (view === 'feed') { renderFeed(); syncApprovedAccessFromServer(); }
+      if (view === 'account') { renderAccount(); syncApprovedAccessFromServer(); }
       if (view === 'admin') renderAdmin();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       lucide.createIcons();
@@ -725,14 +871,15 @@
 
       const topEps = [...getAllEpisodesFlat()].sort((a, b) => b.views - a.views).slice(0, 6);
       document.getElementById('trendingRow').innerHTML = topEps.map(ep => {
-        const locked = !isEpisodeFree(ep.num) && !isSeriesUnlocked(ep.series.id);
+        const offlineReady = isEpisodeWatchedOffline(ep.id);
+        const locked = !offlineReady && !isEpisodeFree(ep.num) && !isSeriesUnlocked(ep.series.id);
         return `
           <div onclick="openFeedEpisode('${ep.id}')" class="shrink-0 w-40 sm:w-44 cursor-pointer group">
             <div class="relative h-60 rounded-2xl overflow-hidden border border-white/10 bg-zinc-900">
               <img src="${ep.series.poster}" onerror="this.style.opacity='0.2'" alt="${ep.title}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500" />
               <div class="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent"></div>
               <div class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md text-[10px] font-black ${locked ? 'bg-apRed/90 text-white' : 'bg-emerald-500 text-black'}">
-                ${locked ? `LOCKED • NLe ${state.settings.priceNLe}` : 'FREE'}
+                ${offlineReady ? 'OFFLINE' : locked ? `LOCKED • NLe ${state.settings.priceNLe}` : 'FREE'}
               </div>
               <div class="absolute bottom-2.5 inset-x-2.5">
                 <div class="text-[10px] font-bold text-apGold uppercase">Ep ${ep.num} • ${ep.series.title}</div>
@@ -772,12 +919,13 @@
       }).join('') || `<div class="col-span-full text-center py-10 text-sm text-zinc-400">No series match your search.</div>`;
 
       document.getElementById('latestEpisodesGrid').innerHTML = getAllEpisodesFlat().slice(0, 8).map(ep => {
-        const locked = !isEpisodeFree(ep.num) && !isSeriesUnlocked(ep.series.id);
+        const offlineReady = isEpisodeWatchedOffline(ep.id);
+        const locked = !offlineReady && !isEpisodeFree(ep.num) && !isSeriesUnlocked(ep.series.id);
         return `
           <div onclick="openFeedEpisode('${ep.id}')" class="rounded-2xl bg-apCard border border-white/10 p-3 hover:border-apRed/50 cursor-pointer transition space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-[10px] font-bold text-apGold uppercase truncate">${ep.series.title}</span>
-              <span class="text-[9px] px-1.5 py-0.5 rounded font-black ${locked ? 'bg-apRed/20 text-apRed' : 'bg-emerald-500/20 text-emerald-400'}">${locked ? 'LOCKED' : 'FREE'}</span>
+              <span class="text-[9px] px-1.5 py-0.5 rounded font-black ${locked ? 'bg-apRed/20 text-apRed' : 'bg-emerald-500/20 text-emerald-400'}">${offlineReady ? 'OFFLINE' : locked ? 'LOCKED' : 'FREE'}</span>
             </div>
             <div class="text-xs sm:text-sm font-bold truncate">Ep ${ep.num}: ${ep.title}</div>
             <div class="flex items-center justify-between text-[10px] text-zinc-500"><span>${ep.duration}</span><span>${formatNumber(ep.views)} views</span></div>
@@ -788,8 +936,11 @@
     }
 
     async function resolveProtectedVideo(ep) {
+      const offlineUrl = await getOfflineVideoUrl(ep.id, ep.videoUrl);
+      if (offlineUrl) return offlineUrl;
       if (ep.videoUrl) return ep.videoUrl;
       if (protectedVideoUrls[ep.id]) return protectedVideoUrls[ep.id];
+      if (navigator.onLine === false) return '';
       const phoneKey = getCustomerPhoneKey();
       if (!phoneKey) return '';
       try {
@@ -800,6 +951,15 @@
         });
         if (!res.ok) return '';
         const data = await res.json();
+        if (data.unlocked && !isSeriesUnlocked(ep.series.id)) {
+          state.userAccess[ep.series.id] = {
+            purchasedAt: new Date().toISOString(),
+            expiresAt: data.expiresAt || new Date(Date.now() + 30 * 86400000).toISOString(),
+            method: state.userAccess[ep.series.id]?.method || 'Approved',
+            customerPhone: phoneKey,
+          };
+          saveState();
+        }
         if (data.videoUrl) {
           protectedVideoUrls[ep.id] = data.videoUrl;
           return data.videoUrl;
@@ -814,26 +974,28 @@
 
       container.innerHTML = flat.map(ep => {
         const unlocked = isSeriesUnlocked(ep.series.id);
-        const locked = !isEpisodeFree(ep.num) && !unlocked;
+        const offlineReady = isEpisodeWatchedOffline(ep.id);
+        const locked = !offlineReady && !isEpisodeFree(ep.num) && !unlocked;
         const liked = state.likedEpisodes.includes(ep.id);
         const commentCount = state.comments.filter(c => c.episodeId === ep.id).length;
 
         return `
           <div class="snap-slide relative w-full overflow-hidden flex items-end protected-media" data-ep-id="${ep.id}" data-series-id="${ep.series.id}" data-ep-num="${ep.num}" oncontextmenu="return false;" style="background: ${ep.series.gradient};">
             <div class="absolute inset-0 overflow-hidden flex items-center justify-center bg-black">
-              ${ep.videoUrl ? `
+              ${(ep.videoUrl || !locked) ? `
                 <video
-                  src="${ep.videoUrl}#t=0.5"
+                  ${ep.videoUrl ? `src="${ep.videoUrl}#t=0.5"` : ''}
                   poster="${ep.series.poster}"
                   preload="metadata"
                   playsinline
+                  controls
                   loop
                   ${isMuted ? 'muted' : ''}
-                  controlsList="nodownload"
+                  controlsList="nodownload noplaybackrate"
                   class="w-full h-full object-cover ${locked ? 'opacity-90' : ''}"
                 ></video>
               ` : `
-                <img src="${ep.series.poster}" onerror="this.style.display='none'" alt="${ep.title}" class="w-full h-full object-cover ${locked ? 'opacity-90' : 'opacity-55 playing-motion'} ${pausedMap[ep.id] ? 'progress-paused' : ''}" draggable="false" />
+                <img src="${ep.series.poster}" onerror="this.style.display='none'" alt="${ep.title}" class="w-full h-full object-cover opacity-90" draggable="false" />
               `}
               <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 pointer-events-none"></div>
             </div>
@@ -854,7 +1016,13 @@
                   Unlock Full Series • NLe ${state.settings.priceNLe}
                 </button>
               </div>
-            ` : ''}
+            ` : `
+              <div class="absolute left-3 bottom-36 z-20 flex items-center gap-2">
+                <button type="button" onclick="seekSlide('${ep.id}', -10)" class="px-2.5 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] font-bold text-white hover:bg-black/85">-10s</button>
+                <button type="button" onclick="togglePlayPauseSlide('${ep.id}')" class="px-2.5 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] font-bold text-apGold hover:bg-black/85">Play/Pause</button>
+                <button type="button" onclick="seekSlide('${ep.id}', 10)" class="px-2.5 py-1 rounded-full bg-black/65 border border-white/15 text-[11px] font-bold text-white hover:bg-black/85">+10s</button>
+              </div>
+            `}
 
             <div class="absolute right-3 bottom-24 z-20 flex flex-col items-center gap-4">
               <button onclick="toggleLike('${ep.id}')" class="flex flex-col items-center gap-1">
@@ -879,8 +1047,8 @@
 
             <div class="relative z-10 w-full p-4 pr-16 pb-6 space-y-2 pointer-events-none">
               <div class="flex items-center gap-2 flex-wrap">
-                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${isEpisodeFree(ep.num) ? 'bg-emerald-500 text-black' : unlocked ? 'bg-apGold text-black' : 'red-gradient text-white'}">
-                  ${isEpisodeFree(ep.num) ? 'FREE' : unlocked ? `UNLOCKED • ${getDaysRemaining(ep.series.id)}d` : `LOCKED • NLe ${state.settings.priceNLe}`}
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${offlineReady ? 'bg-emerald-500 text-black' : isEpisodeFree(ep.num) ? 'bg-emerald-500 text-black' : unlocked ? 'bg-apGold text-black' : 'red-gradient text-white'}">
+                  ${offlineReady ? 'WATCHED • OFFLINE READY' : isEpisodeFree(ep.num) ? 'FREE' : unlocked ? `UNLOCKED • ${getDaysRemaining(ep.series.id)}d` : `LOCKED • NLe ${state.settings.priceNLe}`}
                 </span>
                 <span class="text-xs font-bold text-apGold">${ep.series.title} • Ep ${ep.num}</span>
               </div>
@@ -897,6 +1065,7 @@
         `;
       }).join('');
 
+      attachOfflineCompletionListeners();
       setupFeedObserver();
       lucide.createIcons();
     }
@@ -906,18 +1075,30 @@
       const container = document.getElementById('snapFeedContainer');
       feedObserver = new IntersectionObserver(async (entries) => {
         for (const entry of entries) {
-          const video = entry.target.querySelector('video');
-          if (!video) continue;
+          const slide = entry.target;
+          const video = slide.querySelector('video');
           if (entry.isIntersecting) {
-            const epId = entry.target.dataset.epId;
+            const epId = slide.dataset.epId;
+            const seriesId = slide.dataset.seriesId;
             const ep = getAllEpisodesFlat().find(x => x.id === epId);
-            if (ep && !isEpisodeFree(ep.num) && isSeriesUnlocked(ep.series.id) && !video.src) {
+            const offlineReady = isEpisodeWatchedOffline(epId);
+
+            if (ep && !offlineReady && !isEpisodeFree(ep.num) && !isSeriesUnlocked(seriesId)) {
+              const newlyUnlocked = await syncApprovedAccessFromServer([seriesId]);
+              if (newlyUnlocked) return;
+            }
+            if (!video) continue;
+
+            if (ep) {
               const url = await resolveProtectedVideo(ep);
-              if (url) video.src = url;
+              if (url && video.getAttribute('src') !== url) {
+                video.src = url;
+                video.load();
+              }
             }
             video.muted = isMuted;
             video.play().catch(() => {});
-          } else {
+          } else if (video) {
             video.pause();
           }
         }
@@ -931,6 +1112,26 @@
       document.getElementById('feedMuteBtn').innerHTML = `<i data-lucide="${isMuted ? 'volume-x' : 'volume-2'}" class="w-4 h-4"></i>`;
       lucide.createIcons();
       showToast(isMuted ? 'Muted' : 'Sound On');
+    }
+
+    function togglePlayPauseSlide(epId) {
+      const slide = document.querySelector(`#snapFeedContainer .snap-slide[data-ep-id="${epId}"]`);
+      const video = slide?.querySelector('video');
+      if (!video) return;
+      if (video.paused) {
+        video.play().catch(() => {});
+        pausedMap[epId] = false;
+      } else {
+        video.pause();
+        pausedMap[epId] = true;
+      }
+    }
+
+    function seekSlide(epId, deltaSeconds) {
+      const slide = document.querySelector(`#snapFeedContainer .snap-slide[data-ep-id="${epId}"]`);
+      const video = slide?.querySelector('video');
+      if (!video || !Number.isFinite(video.duration)) return;
+      video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + deltaSeconds));
     }
 
     function toggleLike(epId) {
@@ -1029,6 +1230,12 @@
         return;
       }
 
+      if (state.transactions.some(t => String(t.id || '').toUpperCase() === txId)) {
+        errEl.textContent = `Transaction ID ${txId} has already been used and cannot be submitted again.`;
+        errEl.classList.remove('hidden');
+        return;
+      }
+
       localStorage.setItem('alfredplay_last_phone', phoneKey);
       errEl.classList.add('hidden');
       document.getElementById('paymentStepForm').classList.add('hidden');
@@ -1052,6 +1259,15 @@
         const data = await res.json().catch(() => ({}));
 
         document.getElementById('paymentStepLoading').classList.add('hidden');
+
+        if (res.status === 409 || data.status === 'already_used') {
+          document.getElementById('paymentStepForm').classList.remove('hidden');
+          errEl.textContent = data.error || `Transaction ID ${txId} has already been used and cannot be submitted again.`;
+          errEl.classList.remove('hidden');
+          lucide.createIcons();
+          return;
+        }
+
         document.getElementById('paymentStepSuccess').classList.remove('hidden');
 
         if (res.ok && data.status === 'unlocked') {
@@ -1084,6 +1300,7 @@
       closeModal('paymentModal');
       renderHome();
       renderFeed();
+      syncApprovedAccessFromServer(pendingPaymentSeriesId ? [pendingPaymentSeriesId] : null);
     }
 
     function updateHeaderAuthUI() {
@@ -1130,7 +1347,7 @@
           </div>
         </div>
         <div class="rounded-2xl bg-apCard border border-white/10 p-4 text-xs text-zinc-300">
-          ${activeAccountTab === 'payments' ? (state.transactions.map(t => `<div class="py-2 border-b border-white/5 flex justify-between"><span>${t.id} • ${t.seriesTitle} (${t.method})</span><span class="text-apGold font-bold">NLe ${t.amount} • ${t.status}</span></div>`).join('') || 'No payments yet.') : `Active unlocks: ${Object.keys(state.userAccess).filter(isSeriesUnlocked).length}`}
+          ${activeAccountTab === 'payments' ? (state.transactions.map(t => `<div class="py-2 border-b border-white/5 flex justify-between"><span>${t.id} • ${t.seriesTitle} (${t.method})</span><span class="text-apGold font-bold">NLe ${t.amount} • ${t.status}</span></div>`).join('') || 'No payments yet.') : `Active unlocks: ${Object.keys(state.userAccess).filter(isSeriesUnlocked).length} • Offline episodes: ${state.watchedOfflineEpisodes.length}`}
         </div>
       `;
     }
@@ -1245,7 +1462,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div><div class="text-xs font-bold uppercase tracking-wider text-apGold">Private Administrator Panel</div><h2 class="text-2xl font-black">AlfredPlay Dashboard</h2></div>
           <div class="flex gap-2 overflow-x-auto no-scrollbar items-center">
-            ${navTabs.map(t => `<button onclick="setAdminTab('${t.id}')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border ${activeAdminTab === t ? 'gold-gradient text-black border-transparent' : 'bg-zinc-900 text-zinc-300 border-white/10'}">${t.label}</button>`).join('')}
+            ${navTabs.map(t => `<button onclick="setAdminTab('${t.id}')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border ${activeAdminTab === t.id ? 'gold-gradient text-black border-transparent' : 'bg-zinc-900 text-zinc-300 border-white/10'}">${t.label}</button>`).join('')}
             <button type="button" onclick="lockAdminPanel()" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-bold bg-zinc-900 text-apRed border border-apRed/40">Lock Admin</button>
           </div>
         </div>
@@ -1372,10 +1589,11 @@
       else showToast('Action failed');
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', async () => {
       updateHeaderAuthUI();
       renderHome();
-      syncSharedCatalog();
+      await syncSharedCatalog();
+      await syncApprovedAccessFromServer();
       lucide.createIcons();
     });
   </script>
