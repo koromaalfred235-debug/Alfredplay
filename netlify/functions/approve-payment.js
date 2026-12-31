@@ -1,13 +1,7 @@
-// netlify/functions/verify-payment.js
+// netlify/functions/approve-payment.js
 import { connectLambda, getStore } from "@netlify/blobs";
 
-const REQUIRED_AMOUNT_NLE = 20;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-const ALLOWED_METHODS = new Set(["Orange Money", "Afrimoney"]);
-
-function normalizeContactKey(raw) {
-  return String(raw || "").trim().replace(/\s+/g, "").toLowerCase();
-}
 
 function openStore(name) {
   const siteID = process.env.NETLIFY_SITE_ID;
@@ -18,13 +12,40 @@ function openStore(name) {
   return getStore(name);
 }
 
+function getAdminPin() {
+  return String(process.env.ADMIN_PIN || "").trim();
+}
+
+function isAuthorized(event, body = {}) {
+  const configuredPin = getAdminPin();
+  if (!configuredPin) {
+    return { ok: false, error: "ADMIN_PIN is not configured in Netlify." };
+  }
+
+  const headerPin =
+    event.headers?.["x-admin-pin"] ||
+    event.headers?.["X-Admin-Pin"] ||
+    event.headers?.["authorization"]?.replace(/^Bearer\s+/i, "") ||
+    "";
+
+  const providedPin = String(
+    body.adminPin || body.pin || headerPin || ""
+  ).trim();
+
+  if (!providedPin || providedPin !== configuredPin) {
+    return { ok: false, error: "Invalid Admin PIN." };
+  }
+
+  return { ok: true };
+}
+
 export async function handler(event) {
   const headers = {
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
   };
 
-  if (event.httpMethod !== "POST") {
+  if (event.httpMethod !== "POST" && event.httpMethod !== "GET") {
     return {
       statusCode: 405,
       headers,
@@ -33,148 +54,153 @@ export async function handler(event) {
   }
 
   let body = {};
-  try {
-    body = JSON.parse(event.body || "{}");
-  } catch {
-    return {
-      statusCode: 400,
-      headers,
-      body: JSON.stringify({ error: "Invalid JSON request body" }),
-    };
+  if (event.httpMethod === "POST") {
+    try {
+      body = JSON.parse(event.body || "{}");
+    } catch {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({ error: "Invalid JSON request body." }),
+      };
+    }
+  } else {
+    body = event.queryStringParameters || {};
   }
 
-  const method = String(body.method || "").trim();
-  const txId = String(body.txId || "").trim().toUpperCase();
-  const seriesId = String(body.seriesId || "").trim().toLowerCase();
-  const customerKey = normalizeContactKey(body.phone || body.userEmail);
-  const amountNle = Number(body.amountNle);
-
-  if (!ALLOWED_METHODS.has(method)) {
+  const auth = isAuthorized(event, body);
+  if (!auth.ok) {
     return {
-      statusCode: 400,
+      statusCode: 401,
       headers,
-      body: JSON.stringify({ error: "Select Orange Money or Afrimoney." }),
-    };
-  }
-
-  if (!/^[A-Z0-9._-]{6,40}$/.test(txId)) {
-    return {
-      statusCode: 400,
-      headers,
-      body: JSON.stringify({ error: "Invalid SMS Transaction ID." }),
-    };
-  }
-
-  if (!/^[a-z0-9-]{2,80}$/.test(seriesId)) {
-    return {
-      statusCode: 400,
-      headers,
-      body: JSON.stringify({ error: "Invalid series identifier." }),
-    };
-  }
-
-  if (!customerKey || customerKey.length < 7) {
-    return {
-      statusCode: 400,
-      headers,
-      body: JSON.stringify({ error: "Enter a valid phone number." }),
-    };
-  }
-
-  if (amountNle !== REQUIRED_AMOUNT_NLE) {
-    return {
-      statusCode: 400,
-      headers,
-      body: JSON.stringify({
-        error: `Series unlock requires exactly NLe ${REQUIRED_AMOUNT_NLE}.`,
-      }),
+      body: JSON.stringify({ error: auth.error }),
     };
   }
 
   try {
     connectLambda(event);
-
     const paymentsStore = openStore("alfredplay-payments");
-    const existing = await paymentsStore.get(txId, { type: "json" });
+    const unlocksStore = openStore("alfredplay-unlocks");
 
-    if (existing) {
-      if (existing.status === "approved") {
-        const unlocksStore = openStore("alfredplay-unlocks");
-        const unlockKey = `${existing.userEmail}:${existing.seriesId}`;
-        const unlockRecord = await unlocksStore.get(unlockKey, { type: "json" });
-        const expiresAt =
-          unlockRecord?.expiresAt ||
-          existing.expiresAt ||
-          new Date(Date.now() + THIRTY_DAYS_MS).toISOString();
+    // GET: list all payment receipts (newest first) for the Admin panel
+    if (event.httpMethod === "GET") {
+      const { blobs = [] } = await paymentsStore.list();
+      const payments = [];
 
-        return {
-          statusCode: 200,
-          headers,
-          body: JSON.stringify({
-            status: "unlocked",
-            txId,
-            seriesId: existing.seriesId,
-            expiresAt,
-            message: "Transaction already approved. Full series is unlocked for 30 days.",
-          }),
-        };
+      for (const item of blobs) {
+        const record = await paymentsStore.get(item.key, { type: "json" });
+        if (record) payments.push(record);
       }
 
-      if (existing.status === "rejected") {
-        return {
-          statusCode: 409,
-          headers,
-          body: JSON.stringify({
-            error: "This Transaction ID was rejected. Submit a valid SMS receipt.",
-          }),
-        };
-      }
+      payments.sort((a, b) =>
+        String(b.submittedAt || "").localeCompare(String(a.submittedAt || ""))
+      );
 
       return {
-        statusCode: 202,
+        statusCode: 200,
         headers,
-        body: JSON.stringify({
-          status: "pending_review",
-          txId,
-          seriesId: existing.seriesId,
-          message: `Receipt ${txId} is already pending admin approval.`,
-        }),
+        body: JSON.stringify({ ok: true, payments }),
+      };
+    }
+
+    // POST: approve or reject a specific transaction
+    const txId = String(body.txId || "").trim().toUpperCase();
+    const action = String(body.action || "approve").trim().toLowerCase();
+
+    if (!txId) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({ error: "Missing txId." }),
+      };
+    }
+
+    if (action !== "approve" && action !== "reject") {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({ error: "Action must be 'approve' or 'reject'." }),
+      };
+    }
+
+    const existing = await paymentsStore.get(txId, { type: "json" });
+    if (!existing) {
+      return {
+        statusCode: 404,
+        headers,
+        body: JSON.stringify({ error: `Payment ${txId} not found.` }),
       };
     }
 
     const nowIso = new Date().toISOString();
-    const record = {
-      txId,
-      method,
-      seriesId,
-      userEmail: customerKey,
-      phone: customerKey,
-      amountNle: REQUIRED_AMOUNT_NLE,
-      status: "pending_review",
-      submittedAt: nowIso,
-      expiresAt: new Date(Date.now() + THIRTY_DAYS_MS).toISOString(),
+
+    if (action === "reject") {
+      const updated = {
+        ...existing,
+        status: "rejected",
+        reviewedAt: nowIso,
+      };
+      await paymentsStore.setJSON(txId, updated);
+
+      return {
+        statusCode: 200,
+        headers,
+        body: JSON.stringify({
+          ok: true,
+          status: "rejected",
+          txId,
+          message: `Payment ${txId} rejected.`,
+        }),
+      };
+    }
+
+    // Approve & grant 30-day access
+    const expiresAt = new Date(Date.now() + THIRTY_DAYS_MS).toISOString();
+    const customerKey = String(existing.userEmail || existing.phone || "")
+      .trim()
+      .toLowerCase();
+    const seriesId = String(existing.seriesId || "").trim().toLowerCase();
+
+    const updatedPayment = {
+      ...existing,
+      status: "approved",
+      reviewedAt: nowIso,
+      expiresAt,
     };
 
-    await paymentsStore.setJSON(txId, record);
+    await paymentsStore.setJSON(txId, updatedPayment);
+
+    if (customerKey && seriesId) {
+      const unlockKey = `${customerKey}:${seriesId}`;
+      await unlocksStore.setJSON(unlockKey, {
+        txId,
+        userEmail: customerKey,
+        seriesId,
+        approvedAt: nowIso,
+        expiresAt,
+      });
+    }
 
     return {
-      statusCode: 202,
+      statusCode: 200,
       headers,
       body: JSON.stringify({
-        status: "pending_review",
+        ok: true,
+        status: "approved",
         txId,
         seriesId,
-        amountNle: REQUIRED_AMOUNT_NLE,
-        message: `Receipt ${txId} submitted for NLe ${REQUIRED_AMOUNT_NLE}. Once approved, ALL episodes unlock for 30 days.`,
+        userEmail: customerKey,
+        expiresAt,
+        message: `Payment ${txId} approved. Series unlocked for 30 days.`,
       }),
     };
   } catch (err) {
-    console.error("verify-payment error:", err);
+    console.error("approve-payment error:", err);
     return {
       statusCode: 500,
       headers,
       body: JSON.stringify({
-        error: "Storage error while verifying payment.",
+        error: "Storage error while processing payment approval.",
         detail: err?.message || String(err),
       }),
     };
