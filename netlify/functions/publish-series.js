@@ -1,4 +1,6 @@
 // netlify/functions/publish-series.js
+import { connectLambda, getStore } from "@netlify/blobs";
+
 const DEFAULT_PRICE_NLE = 20;
 const DEFAULT_ACCESS_DAYS = 30;
 const ALLOWED_CATEGORIES = new Set([
@@ -9,6 +11,15 @@ const ALLOWED_CATEGORIES = new Set([
   "Faith",
   "Lifestyle",
 ]);
+
+function openStore(name) {
+  const siteID = process.env.NETLIFY_SITE_ID;
+  const token = process.env.NETLIFY_BLOBS_TOKEN;
+  if (siteID && token) {
+    return getStore({ name, siteID, token });
+  }
+  return getStore(name);
+}
 
 function slugifySeriesId(value) {
   return String(value || "")
@@ -45,31 +56,56 @@ function normalizeSeriesItem(input) {
     `https://placehold.co/600x900/141418/d4af37?text=${encodeURIComponent(title)}`;
 
   const rawEpisodes = Array.isArray(input?.episodes) ? input.episodes : [];
-  const episodes = rawEpisodes
-    .map((ep, index) => {
-      const epNum = Number(ep?.ep ?? ep?.num ?? index + 1);
-      const epTitle = String(ep?.title || `Episode ${epNum}`).trim();
-      const isFree = typeof ep?.free === "boolean" ? ep.free : epNum <= 2;
-      const videoUrl = isFree ? sanitizeUrl(ep?.videoUrl) : "";
+  const episodes = [];
+  const privatePaidEpisodes = {};
 
-      return {
-        ep: Number.isFinite(epNum) && epNum > 0 ? epNum : index + 1,
+  rawEpisodes.forEach((ep, index) => {
+    const epNum = Number(ep?.ep ?? ep?.num ?? index + 1);
+    const validEpNum = Number.isFinite(epNum) && epNum > 0 ? epNum : index + 1;
+    const rawUrl = sanitizeUrl(ep?.videoUrl || ep?.url);
+
+    // Skip completely empty slots (so 30- or 40-episode dramas leave blanks safely)
+    if (!rawUrl && !String(ep?.title || "").trim()) {
+      return;
+    }
+
+    const epTitle = String(ep?.title || `Episode ${validEpNum}`).trim();
+    const isFree = typeof ep?.free === "boolean" ? ep.free : validEpNum <= 2;
+
+    if (isFree) {
+      episodes.push({
+        ep: validEpNum,
         title: epTitle,
-        free: isFree,
-        ...(videoUrl ? { videoUrl } : {}),
-      };
-    })
-    .filter((ep) => ep.title.length > 0);
+        free: true,
+        ...(rawUrl ? { videoUrl: rawUrl } : {}),
+      });
+    } else {
+      // Public catalog entry WITHOUT exposing the private paid MP4 link
+      episodes.push({
+        ep: validEpNum,
+        title: epTitle,
+        free: false,
+      });
+
+      // Save the paid MP4 link privately for Netlify Blobs (alfredplay-episodes)
+      if (rawUrl) {
+        privatePaidEpisodes[String(validEpNum)] = rawUrl;
+      }
+    }
+  });
 
   return {
-    id,
-    title,
-    category,
-    poster,
-    description,
-    priceNle: DEFAULT_PRICE_NLE,
-    accessDays: DEFAULT_ACCESS_DAYS,
-    episodes,
+    seriesItem: {
+      id,
+      title,
+      category,
+      poster,
+      description,
+      priceNle: DEFAULT_PRICE_NLE,
+      accessDays: DEFAULT_ACCESS_DAYS,
+      episodes,
+    },
+    privatePaidEpisodes,
   };
 }
 
@@ -98,8 +134,8 @@ export async function handler(event) {
     };
   }
 
-  const adminPin = process.env.ADMIN_PIN || "";
-  const providedPin = String(body.pin || "").trim();
+  const adminPin = String(process.env.ADMIN_PIN || "").trim();
+  const providedPin = String(body.pin || body.adminPin || "").trim();
   if (!adminPin || !providedPin || providedPin !== adminPin) {
     return {
       statusCode: 401,
@@ -108,14 +144,16 @@ export async function handler(event) {
     };
   }
 
-  const seriesItem = normalizeSeriesItem(body.seriesItem);
-  if (!seriesItem) {
+  const normalized = normalizeSeriesItem(body.seriesItem);
+  if (!normalized) {
     return {
       statusCode: 400,
       headers,
       body: JSON.stringify({ error: "Series title is required" }),
     };
   }
+
+  const { seriesItem, privatePaidEpisodes } = normalized;
 
   const githubToken = process.env.GITHUB_TOKEN || "";
   const githubRepo = process.env.GITHUB_REPO || "";
@@ -217,14 +255,39 @@ export async function handler(event) {
 
   const putData = await putRes.json();
 
+  // Save private paid episode MP4 URLs to Netlify Blobs (alfredplay-episodes)
+  if (Object.keys(privatePaidEpisodes).length > 0) {
+    try {
+      connectLambda(event);
+      const episodesStore = openStore("alfredplay-episodes");
+      const existingMap = (await episodesStore.get(seriesItem.id, { type: "json" })) || {};
+      await episodesStore.setJSON(seriesItem.id, {
+        ...existingMap,
+        ...privatePaidEpisodes,
+      });
+    } catch (err) {
+      console.error("Failed to save paid episode URLs to Blobs:", err);
+      return {
+        statusCode: 500,
+        headers,
+        body: JSON.stringify({
+          error: "Published to catalog.json, but failed to save paid episode URLs.",
+          detail: err?.message || String(err),
+        }),
+      };
+    }
+  }
+
   return {
     statusCode: 200,
     headers,
     body: JSON.stringify({
       ok: true,
       seriesId: seriesItem.id,
+      episodeCount: seriesItem.episodes.length,
+      paidEpisodesSaved: Object.keys(privatePaidEpisodes).length,
       commitSha: putData.commit?.sha || null,
-      message: `Published "${seriesItem.title}" to ${catalogPath}.`,
+      message: `Published "${seriesItem.title}" (${seriesItem.episodes.length} episodes) to ${catalogPath}.`,
     }),
   };
 }
